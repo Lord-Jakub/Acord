@@ -1,0 +1,41 @@
+title: Acord Glossary
+tags: Acord Glossary
+type: text/vnd.tiddlywiki
+
+!! User identity
+Stable cryptographic identity controlled by a user's private key.
+
+!! Local account
+A home server's account/profile record associated with a user identity.
+
+!! Home server
+The one server currently providing the user's registration, persistent account data, direct-message inbox and notification storage.
+
+!! Community server
+The server authoritative for a community's channels, membership, moderation and message history. It may also be the user's home server.
+
+!! Server ID
+Stable application-level identity of a logical Acord server.
+
+!! Peer ID
+Identity used by the underlying networking layer. It must not be treated as the same thing as Acord's Server ID.
+
+!! Endpoint
+A current address/route through which a server may be reached. Endpoints can change.
+
+!! Descriptor
+A signed, time-limited description of a server's endpoints and capabilities.
+
+!! Attestation
+A signed claim made by a server about an identity registered with it. An attestation is not universal proof of trustworthiness.
+
+!! Federation event
+A uniquely identified application event exchanged between independently operated servers.
+
+!! Presence
+Temporary activity/session state. It is not the same as registration or community membership.
+
+!! Related
+- [[Acord Project Overview]]
+- [[Architecture Overview]]
+- [[Protocol Map]]

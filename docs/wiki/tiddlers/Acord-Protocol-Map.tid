@@ -1,0 +1,33 @@
+title: Protocol Map
+tags: Acord Protocols
+type: text/vnd.tiddlywiki
+
+!! Status
+The Milestone 1 server identity, peer handshake, local health API, CLI and configuration contracts are specified. Later protocol areas remain conceptual or open.
+
+!! Protocol areas
+- Peer handshake and capability negotiation
+- Identity registration and server attestation
+- Server descriptor and discovery
+- Identity location and migration
+- Community membership
+- Community messaging and synchronization
+- Federation event delivery
+- Direct-message inbox
+- Notifications
+- Presence
+- Transport policy
+
+!! Shared requirements
+Every protocol needs participants and trust assumptions, exact message fields, serialization/canonicalization, authentication, authorization, state transitions, errors, retries, acknowledgements, expiry, idempotency, limits, compatibility rules, security analysis and test vectors.
+
+!! Implementation order
+Build a local server/network handshake, then local identity and community functionality. Deliver a single-server messaging MVP before adding the full federation and decentralized discovery stack.
+
+!! Canonical documents
+- `docs/protocols/README.md`
+- `docs/protocols/server-identity-and-handshake-v1.md` — accepted server identity recovery and first peer handshake specification
+- `docs/protocols/server-health-api-v1.md` — accepted local health/readiness operator API
+- `docs/architecture/server-process-v1.md` — accepted CLI, config, bootstrap, lifecycle and peer-state contract
+- `docs/architecture/overview.md`
+- `AGENTS.md`

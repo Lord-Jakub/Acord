@@ -1,0 +1,30 @@
+title: Acord Project Overview
+tags: Acord Project Architecture
+type: text/vnd.tiddlywiki
+
+!! Status
+Go project foundation established; application capabilities remain planned.
+
+!! Purpose
+Acord is a decentralized, federated communication platform. People can operate independent community servers, users control portable cryptographic identities, and communities independently manage membership and moderation.
+
+!! Core separation
+Identity, home-server address and network transport are separate concepts. A username, IP address or transport peer ID is not a user's global identity.
+
+!! Canonical documents
+- [[Architecture Overview]] — `docs/architecture/overview.md`
+- [[Implementation Roadmap]] — `ROADMAP.md`
+- [[Protocol Map]] — `docs/protocols/README.md`
+- [[AI Agent Rules]] — `AGENTS.md`
+- [[ADR 001 Go and libp2p]] — accepted project-owner technology choice
+- [[ADR 002 Server identity and handshake]] — accepted recoverable server identity and peer handshake
+
+!! Main concepts
+- A user has one home server at a time.
+- A server is a community, network node, registration provider and persistent data provider for its own users.
+- Community servers own their community message history.
+- Home servers store user inbox envelopes and persistent notification events.
+- Application protocols are versioned independently from network transports.
+
+!! Current implementation state
+The repository includes a minimal Go scaffold and CI checks, but no working server or messaging behavior. See `docs/development/STATUS.md`.

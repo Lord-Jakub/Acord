@@ -1,0 +1,21 @@
+title: Server Identity and Handshake Design
+tags: Acord Protocols Identity Networking
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted protocol specification; implementation pending. Canonical specification: `docs/protocols/server-identity-and-handshake-v1.md`.
+
+!! Purpose
+Specifies a recoverable Acord server identity, a signed association with a distinct transport identity, and an open-by-default but least-privilege first handshake.
+
+!! Key boundaries
+The Acord root key identifies the server. A separate libp2p host key identifies a network peer. A signed binding associates them. A valid handshake identifies a peer; it grants no access to community or user data.
+
+!! Source and tests
+Normative protocol: `docs/protocols/server-identity-and-handshake-v1.md`. Process/CLI contract: `docs/architecture/server-process-v1.md`. Key file format: `docs/architecture/server-keystore-v1.md`. Fixture: `docs/protocols/test-vectors/server-identity-handshake-v1.json`. Implementation and executable conformance tests are pending.
+
+!! Related
+- [[Protocol Map]]
+- [[ADR 001 Go and libp2p]]
+- [[ADR 002 Server identity and handshake]]
+- `docs/protocols/README.md`

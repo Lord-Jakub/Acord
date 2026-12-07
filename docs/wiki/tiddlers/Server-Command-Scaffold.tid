@@ -1,0 +1,23 @@
+title: Server Command Scaffold
+tags: Acord Code Module Server Go
+type: text/vnd.tiddlywiki
+
+!! Status
+Buildable scaffold only; server behavior is planned for Milestone 1.
+
+!! Source
+`cmd/acord-server/main.go` in module `github.com/Lord-Jakub/Acord`.
+
+!! Responsibility
+Provides the initial executable entry point. It does not open a listener, load configuration, persist data or implement a protocol.
+
+!! Dependencies
+Uses only the Go standard library. The future libp2p adapter belongs under `internal/adapters/network/libp2p` and must not define application server identity.
+
+!! Checks
+`make check` runs formatting validation, `go test ./...`, `go vet ./...` and a build. This command package currently has no behavior tests because it only reports its scaffold status.
+
+!! Related
+- [[Implementation Roadmap]]
+- [[ADR 001 Go and libp2p]]
+- `docs/development/SETUP.md`

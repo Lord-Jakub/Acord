@@ -1,0 +1,12 @@
+title: ADR 002 Server identity and handshake
+tags: Acord Decision Identity Protocols
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted by the project owner. Canonical decision: `docs/decisions/ADR-002-server-identity-and-handshake.md`.
+
+!! Decision summary
+Use a recoverable random root key and separate libp2p host key protected by a passphrase-encrypted local keystore, a self-certifying server ID, a signed association to the transport identity, and open handshake admission with no automatic application authorization.
+
+!! Protocol
+Exact derivation and wire behavior: [[Server Identity and Handshake Design]].

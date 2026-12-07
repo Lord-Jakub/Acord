@@ -1,0 +1,32 @@
+title: Architecture Overview
+tags: Acord Architecture
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed baseline. See `docs/architecture/overview.md` for the canonical document.
+
+!! Logical components
+- Identity and registration
+- Community and membership
+- Authorization and moderation
+- Community messaging
+- Direct-message inbox
+- Notifications and presence
+- Federation
+- Discovery and transport
+- Storage adapters
+
+!! Dependency direction
+Application services depend on domain logic and ports. Infrastructure adapters implement ports. Domain packages do not import transport frameworks, database drivers or UI packages.
+
+!! Key boundaries
+- User identity is distinct from a local account.
+- Application `server_id` is distinct from the network `PeerID`.
+- Community message history belongs to the community server.
+- Persistent user inbox and notification data belongs to the home server.
+- A network route is not an identity.
+
+!! Related
+- [[Acord Project Overview]]
+- [[Protocol Map]]
+- [[Acord Glossary]]

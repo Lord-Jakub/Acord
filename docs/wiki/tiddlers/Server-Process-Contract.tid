@@ -1,0 +1,17 @@
+title: Server Process Contract
+tags: Acord Code Module Operations Protocols
+type: text/vnd.tiddlywiki
+
+!! Status
+Milestone 1 implementation contract; implementation pending. Canonical document: `docs/architecture/server-process-v1.md`.
+
+!! Scope
+Defines the `acord-server` identity and run commands, JSON configuration, bootstrap/reconnect behavior, persistent peer binding state, startup readiness and graceful shutdown.
+
+!! Communication boundaries
+CLI/config semantics are implementation-independent. Network handshake is specified separately in `docs/protocols/server-identity-and-handshake-v1.md`; health HTTP behavior is in `docs/protocols/server-health-api-v1.md`.
+
+!! Related
+- [[Implementation Roadmap]]
+- [[Server Identity and Handshake Design]]
+- [[Server Health API]]

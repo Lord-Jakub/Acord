@@ -1,0 +1,21 @@
+# Go build outputs
+/acord
+/acord-server
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Go workspace and vendored dependencies
+/go.work
+/go.work.sum
+/vendor/
+
+# Editor and operating system files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

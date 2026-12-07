@@ -1,0 +1,16 @@
+title: ADR 001 Go and libp2p
+tags: Acord Decision Networking Go
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted by the project owner. Canonical decision: `docs/decisions/ADR-001-go-and-libp2p.md`.
+
+!! Decision
+Implement Acord's server in Go and use Go libp2p for the server networking adapter. Keep libp2p identities and types out of application identity and protocol contracts.
+
+!! Follow-up
+Milestone 1 must prototype two local nodes and select concrete libp2p configuration. The Go module path is currently provisional.
+
+!! Related
+- [[Architecture Overview]]
+- [[Implementation Roadmap]]

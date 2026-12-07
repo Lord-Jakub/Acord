@@ -1,0 +1,21 @@
+title: AI Agent Rules
+tags: Acord Development Agents
+type: text/vnd.tiddlywiki
+
+!! Status
+Mandatory repository working rules. The full canonical instructions are in `AGENTS.md`.
+
+!! Core requirements
+- Read the relevant architecture and protocol specifications before changing code.
+- Keep modules cohesive and dependency direction explicit.
+- Add meaningful tests for non-trivial behavior and error paths.
+- Run ordinary local tests, builds, formatters and linters without asking for permission.
+- Ask before destructive, external, costly, privacy-sensitive or irreversible actions.
+- Update architecture/protocol Markdown and TiddlyWiki tiddlers when behavior or structure changes.
+- Record significant architectural choices in ADRs.
+- Keep progress and blockers reflected in `docs/development/STATUS.md`.
+- Never invent cryptographic protocols or silently change wire contracts.
+- Specify every communication boundary independently of implementation, with enough detail for a separate compatible implementation; code alone is not the contract.
+
+!! Canonical document
+`AGENTS.md`
