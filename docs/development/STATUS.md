@@ -1,15 +1,15 @@
 # Development Status
 
 **Last updated:** 2026-12-07
-**Status:** Milestone 0 engineering foundation established; Milestone 1 server/network implementation not started.
+**Status:** Milestone 0 established; Milestone 1 implementation in progress.
 
-**Milestone 1 protocol:** Server identity, recovery and peer handshake are specified at `docs/protocols/server-identity-and-handshake-v1.md`. The project owner accepted the design; implementation and executable conformance tests remain pending.
+**Milestone 1 protocol:** Server identity, recovery and peer handshake are specified at `docs/protocols/server-identity-and-handshake-v1.md`. The identity derivation/binding vector and a successful two-node authenticated probe are implemented and tested. Full negative protocol conformance coverage remains pending.
 
-**Milestone 1 keystore:** The project owner selected passphrase encryption at rest. The portable Argon2id/AES-256-GCM file format is specified in `docs/architecture/server-keystore-v1.md`.
+**Milestone 1 keystore:** The portable Argon2id/AES-256-GCM format is implemented with a published deterministic fixture at `docs/architecture/test-vectors/server-keystore-v1.json`.
 
-**Milestone 1 operator API:** The project owner accepted the loopback-only liveness/readiness API at `docs/protocols/server-health-api-v1.md`.
+**Milestone 1 operator API:** The loopback-only liveness/readiness API at `docs/protocols/server-health-api-v1.md` is implemented and has response tests.
 
-**Milestone 1 process contract:** CLI, config, bootstrap/reconnect behavior, peer-state storage, startup and shutdown are specified at `docs/architecture/server-process-v1.md`.
+**Milestone 1 process contract:** CLI, config, bootstrap/reconnect behavior, peer-state storage, startup and shutdown are implemented in the Unix development environment against `docs/architecture/server-process-v1.md`. Broader lifecycle and failure-path conformance tests remain.
 
 ## Current state
 
@@ -23,16 +23,18 @@
 - [x] Go module, minimal executable scaffold, Make targets and CI checks added.
 - [x] Go and libp2p selected by project owner and recorded in ADR-001.
 - [x] Canonical Go module path selected: `github.com/Lord-Jakub/Acord`.
-- [ ] First server/network prototype implemented and tested.
+- [x] Server identity, encrypted keystore, strict config and health API implemented.
+- [x] Two local libp2p TCP nodes authenticate, probe and persist each other's binding.
+- [ ] Full process/protocol failure-path conformance tests and supported platform matrix.
 
 ## Current milestone
 
-**Milestone 0 — Repository and engineering foundation: established.** The repository now has a buildable Go scaffold, local Make commands and GitHub Actions checks. It does not yet include a functioning server, database migrations, client, or running protocol implementation.
+**Milestone 1 — Server process and network-node foundation: in progress.** The server can initialize/restore identity, load its encrypted key, validate v1 configuration, report health/readiness, listen over TCP, authenticate another local node, persist peer binding state and shut down on signals. The user-facing application, database and messaging are not implemented.
 
 ## Recommended next work
 
-1. Implement the Milestone 1 process contract, encrypted identity keystore, health API and accepted handshake protocol.
-2. Pin Go libp2p and serialization/keystore dependencies against the declared supported Go baseline; add executable conformance tests and two-node tests.
+1. Complete Milestone 1 conformance tests for malformed messages, signature/peer mismatch, protocol rejection, timeout/disconnect, policy, shutdown and process exit codes.
+2. Decide and document supported operating systems; current secure file locking/ownership implementation uses Unix primitives.
 3. Decide initial storage before Milestone 2 and specify user identity and protocol security before implementing those contracts.
 
 ## Open decisions beyond Milestone 1

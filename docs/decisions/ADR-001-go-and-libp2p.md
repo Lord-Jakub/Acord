@@ -18,10 +18,13 @@ The architecture baseline left implementation language and network stack as cand
 ## Consequences
 
 - Go formatting, tests, vet and build are the baseline local and CI checks.
-- The libp2p dependency and version will be pinned when the Milestone 1 adapter is introduced, after checking compatibility with the chosen Go baseline.
+- Milestone 1 pins `github.com/libp2p/go-libp2p v0.52.0`, whose module declares Go 1.26.0. The project is tested in the implementation environment using Go 1.27.4; a Go 1.26 toolchain run has not yet been performed.
+- The v1 process explicitly enables libp2p's TCP transport and disables other default transports because the process contract supports literal IPv4/IPv6 plus TCP only.
+- Deterministic CBOR uses `github.com/fxamacker/cbor/v2 v2.10.0`; BIP-39 uses `github.com/tyler-smith/go-bip39 v1.1.0`; HKDF and Argon2id use `golang.org/x/crypto v0.60.0`; hidden terminal input uses `golang.org/x/term v0.48.0`.
+- `go-libp2p` brings a broad transitive module graph even though the v1 adapter enables only TCP. The upstream stack supplies authenticated transport, stream negotiation and resource management; keeping those security-sensitive components upstream is preferred over a custom partial libp2p composition.
 - Selecting libp2p does not select a discovery topology, relay policy, NAT strategy, Tor/I2P integration, identity scheme or application protocol.
 - The module path is `github.com/Lord-Jakub/Acord`, matching the project owner's GitHub repository.
 
 ## Alternatives considered
 
-Language and networking alternatives were not benchmarked in this setup task. The project owner's explicit choice resolves this decision; the Milestone 1 prototype will evaluate the chosen stack's fit, not reopen the language choice by default.
+Language and networking alternatives were not benchmarked in this setup task. The project owner's explicit choice resolves this decision; the Milestone 1 prototype validated a two-node TCP exchange and did not reopen the language choice.

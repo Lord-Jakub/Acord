@@ -3,7 +3,7 @@ tags: Acord Protocols
 type: text/vnd.tiddlywiki
 
 !! Status
-The Milestone 1 server identity, peer handshake, local health API, CLI and configuration contracts are specified. Later protocol areas remain conceptual or open.
+The Milestone 1 server identity, peer handshake, local health API, CLI and configuration contracts are specified and implemented. Complete negative handshake conformance coverage is still in progress; later protocol areas remain conceptual or open.
 
 !! Protocol areas
 - Peer handshake and capability negotiation

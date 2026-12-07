@@ -1,7 +1,591 @@
 package main
 
-import "fmt"
+import (
+	"context"
+	"crypto/ed25519"
+	crand "crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	mrand "math/rand/v2"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unicode/utf8"
 
-func main() {
-	fmt.Println("Acord server scaffold: Milestone 1 implementation has not started")
+	libp2padapter "github.com/Lord-Jakub/Acord/internal/adapters/network/libp2p"
+	"github.com/Lord-Jakub/Acord/internal/config"
+	"github.com/Lord-Jakub/Acord/internal/identity"
+	"github.com/Lord-Jakub/Acord/internal/peerproto"
+	"github.com/Lord-Jakub/Acord/internal/peerstate"
+	"github.com/Lord-Jakub/Acord/internal/securefile"
+	"golang.org/x/term"
+)
+
+func main() { os.Exit(run(os.Args[1:])) }
+
+func run(args []string) int {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		printUsage(os.Stdout)
+		return 0
+	}
+	switch args[0] {
+	case "identity":
+		if len(args) < 2 {
+			return usageError("identity requires init or restore")
+		}
+		if args[1] == "--help" || args[1] == "-h" {
+			fmt.Fprintln(os.Stdout, "Usage: acord-server identity init --keystore PATH\n       acord-server identity restore --keystore PATH")
+			return 0
+		}
+		if args[1] != "init" && args[1] != "restore" {
+			return usageError("unknown identity command")
+		}
+		path, help, err := parseOptions(args[2:], map[string]bool{"--keystore": true})
+		if help {
+			fmt.Fprintf(os.Stdout, "Usage: acord-server identity %s --keystore PATH\n", args[1])
+			return 0
+		}
+		if err != nil {
+			return usageError(err.Error())
+		}
+		if path["--keystore"] == "" {
+			return usageError("--keystore is required")
+		}
+		if err := identityCommand(args[1], path["--keystore"]); err != nil {
+			fmt.Fprintln(os.Stderr, "acord-server:", err)
+			if errors.Is(err, identity.ErrUnlock) {
+				return 3
+			}
+			if errors.Is(err, os.ErrExist) {
+				return 2
+			}
+			if strings.Contains(err.Error(), "recovery phrase") || strings.Contains(err.Error(), "confirmation") || strings.Contains(err.Error(), "passphrase") {
+				return 3
+			}
+			return 4
+		}
+		return 0
+	case "run":
+		if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
+			fmt.Fprintln(os.Stdout, "Usage: acord-server run --config PATH [--identity-passphrase-file PATH]")
+			return 0
+		}
+		values, help, err := parseOptions(args[1:], map[string]bool{"--config": true, "--identity-passphrase-file": true})
+		if help {
+			fmt.Fprintln(os.Stdout, "Usage: acord-server run --config PATH [--identity-passphrase-file PATH]")
+			return 0
+		}
+		if err != nil {
+			return usageError(err.Error())
+		}
+		if values["--config"] == "" {
+			return usageError("--config is required")
+		}
+		if err := serve(values["--config"], values["--identity-passphrase-file"]); err != nil {
+			fmt.Fprintln(os.Stderr, "acord-server:", err)
+			var code exitError
+			if errors.As(err, &code) {
+				return code.code
+			}
+			return 4
+		}
+		return 0
+	default:
+		return usageError("unknown command")
+	}
+}
+
+type exitError struct {
+	code    int
+	message string
+}
+
+func (e exitError) Error() string { return e.message }
+func usageError(message string) int {
+	fmt.Fprintln(os.Stderr, "acord-server:", message)
+	printUsage(os.Stderr)
+	return 2
+}
+func printUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: acord-server <command> [options]\n\nCommands:\n  identity init --keystore PATH\n  identity restore --keystore PATH\n  run --config PATH [--identity-passphrase-file PATH]")
+}
+
+func parseOptions(args []string, allowed map[string]bool) (map[string]string, bool, error) {
+	values := map[string]string{}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--help" || arg == "-h" {
+			return values, true, nil
+		}
+		if !allowed[arg] {
+			return nil, false, fmt.Errorf("unknown option %q", arg)
+		}
+		if _, ok := values[arg]; ok {
+			return nil, false, fmt.Errorf("duplicate option %q", arg)
+		}
+		if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+			return nil, false, fmt.Errorf("option %q requires a value", arg)
+		}
+		i++
+		values[arg] = args[i]
+	}
+	return values, false, nil
+}
+
+func identityCommand(command, path string) error {
+	if !identity.IsInteractive() {
+		return errors.New("identity init and restore require stdin and stdout terminals")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	path = abs
+	lock, err := securefile.AcquireLock(path + ".lock")
+	if err != nil {
+		return fmt.Errorf("lock keystore: %w", err)
+	}
+	defer lock.Close()
+	if _, err := os.Lstat(path); err == nil {
+		return os.ErrExist
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect keystore path: %w", err)
+	}
+	var phrase string
+	var rootSeed []byte
+	var floor uint64
+	if command == "init" {
+		phrase, err = identity.NewRecoveryPhrase()
+	} else {
+		phrase, err = identity.PromptPhrase()
+	}
+	if err != nil {
+		return err
+	}
+	rootSeed, err = identity.DeriveRootSeed(phrase)
+	if err != nil {
+		return fmt.Errorf("recovery phrase: %w", err)
+	}
+	defer clear(rootSeed)
+	if command == "init" {
+		for i, w := range strings.Split(phrase, " ") {
+			fmt.Fprintf(os.Stdout, "%2d. %s\n", i+1, w)
+		}
+		if err := identity.ConfirmWords(phrase); err != nil {
+			return err
+		}
+	} else {
+		floor = uint64(time.Now().Unix())
+	}
+	pass1, err := identity.PromptSecret("Keystore passphrase: ")
+	if err != nil {
+		return fmt.Errorf("passphrase: %w", err)
+	}
+	defer clear(pass1)
+	pass2, err := identity.PromptSecret("Confirm passphrase: ")
+	if err != nil {
+		return fmt.Errorf("passphrase: %w", err)
+	}
+	if !equal(pass1, pass2) {
+		clear(pass2)
+		return errors.New("passphrases do not match")
+	}
+	defer clear(pass2)
+	if len(pass1) == 0 || !utf8Valid(pass1) {
+		return errors.New("passphrase must be non-empty UTF-8")
+	}
+	hostSeed := make([]byte, 32)
+	defer clear(hostSeed)
+	if _, err := io.ReadFull(crand.Reader, hostSeed); err != nil {
+		return fmt.Errorf("generate host key seed: %w", err)
+	}
+	secrets := identity.Secrets{RootSeed: rootSeed, HostSeed: hostSeed, SequenceFloor: floor}
+	if err := identity.WriteKeystore(path, secrets, pass1, true); err != nil {
+		return err
+	}
+	rootKey := ed25519.NewKeyFromSeed(rootSeed)
+	rootPub := append(ed25519.PublicKey(nil), rootKey.Public().(ed25519.PublicKey)...)
+	clear(rootKey)
+	sid, _ := identity.ServerID(rootPub)
+	if command == "init" {
+		fmt.Fprintf(os.Stdout, "Server ID: %s\nKeystore: %s\n", sid, path)
+	} else {
+		pid, err := libp2padapter.PeerIDFromSeed(hostSeed)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stdout, "Restored server ID: %s\nNew Peer ID: %s\nKeystore: %s\n", sid, pid, path)
+	}
+	clear(rootSeed)
+	clear(hostSeed)
+	return nil
+}
+
+func utf8Valid(b []byte) bool { return utf8.Valid(b) }
+func equal(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	var x byte
+	for i := range a {
+		x |= a[i] ^ b[i]
+	}
+	return x == 0
+}
+
+type healthState struct {
+	ready    atomic.Bool
+	shutting atomic.Bool
+}
+
+func (h *healthState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if r.Method != "GET" {
+		w.Header().Set("Allow", "GET")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if r.URL.Path == "/healthz" {
+		if h.shutting.Load() {
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, "{\"status\":\"shutting_down\"}")
+		} else {
+			_, _ = io.WriteString(w, "{\"status\":\"ok\"}")
+		}
+		return
+	}
+	if h.ready.Load() && !h.shutting.Load() {
+		_, _ = io.WriteString(w, "{\"status\":\"ready\"}")
+	} else {
+		w.WriteHeader(503)
+		_, _ = io.WriteString(w, "{\"status\":\"not_ready\"}")
+	}
+}
+
+func serve(configPath, passFile string) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return exitError{2, err.Error()}
+	}
+	logger := newLogger(cfg.Logging.Level)
+	slog.SetDefault(logger)
+	healthListener, err := net.Listen("tcp", cfg.Health.ListenAddress)
+	if err != nil {
+		return exitError{4, fmt.Sprintf("bind health listener: %v", err)}
+	}
+	state := &healthState{}
+	httpServer := &http.Server{Handler: state, ReadHeaderTimeout: 2 * time.Second}
+	healthErr := make(chan error, 1)
+	go func() { healthErr <- httpServer.Serve(healthListener) }()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	var pass []byte
+	if passFile != "" {
+		pass, err = readPassphraseFile(passFile)
+		if err != nil {
+			_ = healthListener.Close()
+			return exitError{3, err.Error()}
+		}
+	} else {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			_ = healthListener.Close()
+			return exitError{3, "stdin is not a terminal; provide --identity-passphrase-file"}
+		}
+		pass, err = identity.PromptSecret("Keystore passphrase: ")
+		if err != nil {
+			_ = healthListener.Close()
+			return exitError{3, err.Error()}
+		}
+	}
+	defer clear(pass)
+	keyLock, err := securefile.AcquireLock(cfg.Identity.KeystorePath + ".lock")
+	if err != nil {
+		_ = healthListener.Close()
+		return exitError{4, fmt.Sprintf("lock keystore: %v", err)}
+	}
+	defer keyLock.Close()
+	secrets, err := identity.ReadKeystore(cfg.Identity.KeystorePath, pass)
+	if err != nil {
+		_ = healthListener.Close()
+		if errors.Is(err, identity.ErrInvalidKeystore) {
+			return exitError{2, err.Error()}
+		}
+		if errors.Is(err, identity.ErrUnlock) {
+			return exitError{3, err.Error()}
+		}
+		return exitError{4, err.Error()}
+	}
+	defer clear(secrets.RootSeed)
+	defer clear(secrets.HostSeed)
+	peerLock, err := securefile.AcquireLock(cfg.Network.PeerStatePath + ".lock")
+	if err != nil {
+		_ = healthListener.Close()
+		return exitError{4, fmt.Sprintf("lock peer state: %v", err)}
+	}
+	defer peerLock.Close()
+	store, err := peerstate.Open(cfg.Network.PeerStatePath)
+	if err != nil {
+		_ = healthListener.Close()
+		return exitError{2, err.Error()}
+	}
+	node, err := libp2padapter.New(secrets.HostSeed)
+	if err != nil {
+		_ = healthListener.Close()
+		return exitError{4, err.Error()}
+	}
+	peerID := node.PeerID()
+	seq, err := nextSequence(ctx, secrets.SequenceFloor)
+	if err != nil {
+		_ = node.Close()
+		_ = healthListener.Close()
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
+	}
+	secrets.SequenceFloor = seq
+	if err := identity.WriteKeystore(cfg.Identity.KeystorePath, secrets, pass, false); err != nil {
+		_ = node.Close()
+		_ = healthListener.Close()
+		return exitError{4, fmt.Sprintf("persist binding sequence: %v", err)}
+	}
+	local, err := peerproto.NewLocal(secrets.RootSeed, node.RawPeerID(), time.Unix(int64(seq), 0))
+	if err != nil {
+		_ = node.Close()
+		_ = healthListener.Close()
+		return exitError{4, err.Error()}
+	}
+	policy := buildPolicy(cfg)
+	handler := peerproto.NewHandler(local, policy, store)
+	node.InstallHandshake(handler)
+	if err := node.Listen(cfg.Network.ListenMultiaddrs); err != nil {
+		_ = node.Close()
+		_ = healthListener.Close()
+		return exitError{4, fmt.Sprintf("bind network listeners: %v", err)}
+	}
+	state.ready.Store(true)
+	slog.Info("Acord server started", "server_id", local.ServerID, "peer_id", peerID, "listen_multiaddrs", node.Addrs())
+	for _, addr := range cfg.Network.BootstrapPeers {
+		go bootstrapLoop(ctx, node, handler, addr, logger)
+	}
+	runtimeErr := make(chan error, 1)
+	go func() {
+		runtimeErr <- renewBindings(ctx, handler, node, local, &secrets, pass, cfg.Identity.KeystorePath)
+	}()
+	select {
+	case <-ctx.Done():
+	case err := <-healthErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			state.shutting.Store(true)
+			state.ready.Store(false)
+			_ = node.Close()
+			return exitError{4, err.Error()}
+		}
+	case err := <-runtimeErr:
+		if err != nil {
+			slog.Error("binding renewal stopped", "error", err)
+		}
+	}
+	state.shutting.Store(true)
+	state.ready.Store(false)
+	node.RemoveHandshake()
+	shutdownCtx, stop := context.WithTimeout(context.Background(), time.Duration(cfg.ShutdownTimeoutSeconds)*time.Second)
+	defer stop()
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- node.Close() }()
+	var closeErr error
+	select {
+	case closeErr = <-closeDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("shutdown cleanup timed out")
+		_ = httpServer.Close()
+		return nil
+	}
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		slog.Warn("health listener shutdown failed", "error", err)
+		_ = httpServer.Close()
+	}
+	select {
+	case err := <-healthErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Warn("health listener close failed", "error", err)
+		}
+	case <-shutdownCtx.Done():
+		slog.Warn("shutdown cleanup timed out")
+		_ = httpServer.Close()
+	}
+	if closeErr != nil {
+		slog.Warn("network shutdown returned error", "error", closeErr)
+	}
+	return nil
+}
+
+func newLogger(level string) *slog.Logger {
+	var l slog.Level
+	switch level {
+	case "debug":
+		l = slog.LevelDebug
+	case "warn":
+		l = slog.LevelWarn
+	case "error":
+		l = slog.LevelError
+	default:
+		l = slog.LevelInfo
+	}
+	return slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: l}))
+}
+
+func readPassphraseFile(path string) ([]byte, error) {
+	b, info, err := securefile.ReadRegularNoFollow(path, 1024)
+	if err != nil {
+		return nil, fmt.Errorf("read passphrase file: %w", err)
+	}
+	if info.Size() < 1 || info.Size() > 1024 {
+		return nil, errors.New("passphrase file must be 1 through 1,024 bytes")
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("passphrase file grants group or other access")
+	}
+	if !securefile.OwnedByProcess(info) {
+		return nil, errors.New("passphrase file is not owned by the service user")
+	}
+	if len(b) < 1 || len(b) > 1024 || !utf8Valid(b) || b[len(b)-1] == '\n' || b[len(b)-1] == '\r' {
+		return nil, errors.New("invalid passphrase file contents")
+	}
+	return b, nil
+}
+
+func nextSequence(ctx context.Context, floor uint64) (uint64, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		now := uint64(time.Now().Unix())
+		if now > floor {
+			return now, nil
+		}
+		difference := floor - now + 1
+		wait := time.Hour
+		if difference <= 3600 {
+			wait = time.Duration(difference) * time.Second
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return 0, ctx.Err()
+		case <-t.C:
+		}
+	}
+}
+
+func buildPolicy(cfg config.Config) peerproto.Policy {
+	p := peerproto.Policy{Allowlist: map[string]bool{}, Denylist: map[string]bool{}, Pinned: map[string][]byte{}}
+	for _, s := range cfg.Network.PeerPolicy.AllowlistServerIDs {
+		p.Allowlist[s] = true
+	}
+	for _, s := range cfg.Network.PeerPolicy.DenylistServerIDs {
+		p.Denylist[s] = true
+	}
+	for _, x := range cfg.Network.PeerPolicy.PinnedPeers {
+		_, id, _ := libp2padapter.CanonicalPeerID(x.PeerID)
+		p.Pinned[x.ServerID] = id
+	}
+	return p
+}
+
+func bootstrapLoop(ctx context.Context, node *libp2padapter.Node, handler *peerproto.Handler, address string, logger *slog.Logger) {
+	delay := time.Second
+	for ctx.Err() == nil {
+		attemptCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		peerID, err := node.BootstrapAttempt(attemptCtx, address, handler)
+		cancel()
+		if err == nil {
+			delay = time.Second
+			for ctx.Err() == nil && node.Connected(peerID) {
+				timer := time.NewTimer(2 * time.Second)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+			}
+		} else if permanentHandshakeError(err) {
+			logger.Warn("bootstrap handshake permanently rejected", "address", address, "error", err)
+			return
+		} else {
+			logger.Warn("bootstrap connection failed; retrying", "address", address, "error", err)
+		}
+		wait := time.Duration(float64(delay) * (0.8 + mrand.Float64()*0.4))
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		if delay < 30*time.Second {
+			delay *= 2
+			if delay > 30*time.Second {
+				delay = 30 * time.Second
+			}
+		}
+	}
+}
+
+func permanentHandshakeError(err error) bool {
+	var code uint64
+	for _, prefix := range []string{"remote rejected handshake with code %d", "remote rejected probe with code %d", "remote rejected probe response with code %d"} {
+		if _, e := fmt.Sscanf(err.Error(), prefix, &code); e == nil {
+			return code < 6
+		}
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "signature") || strings.Contains(s, "identity") || strings.Contains(s, "binding") || strings.Contains(s, "capability") || strings.Contains(s, "malformed") || strings.Contains(s, "nonce") || strings.Contains(s, "reject") || strings.Contains(s, "protocol not supported") || strings.Contains(s, "protocols not supported") || strings.Contains(s, "unexpected peer id")
+}
+
+func renewBindings(ctx context.Context, handler *peerproto.Handler, node *libp2padapter.Node, local peerproto.LocalIdentity, secrets *identity.Secrets, pass []byte, path string) error {
+	ticker := time.NewTicker(12 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			now := uint64(time.Now().Unix())
+			if local.Binding.ExpiresAt > now && local.Binding.ExpiresAt-now > 2592000 {
+				continue
+			}
+			seq, err := nextSequence(ctx, secrets.SequenceFloor)
+			if err != nil {
+				return err
+			}
+			secrets.SequenceFloor = seq
+			if err := identity.WriteKeystore(path, *secrets, pass, false); err != nil {
+				return fmt.Errorf("persist renewed binding floor: %w", err)
+			}
+			local, err = peerproto.NewLocal(secrets.RootSeed, node.RawPeerID(), time.Unix(int64(seq), 0))
+			if err != nil {
+				return err
+			}
+			handler.UpdateLocal(local)
+			if len(node.Addrs()) == 0 {
+				return errors.New("network host has no active listener during binding renewal")
+			}
+		}
+	}
 }

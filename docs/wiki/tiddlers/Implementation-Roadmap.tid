@@ -3,21 +3,21 @@ tags: Acord Project Roadmap
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed implementation sequence.
+Canonical implementation sequence; Milestone 0 is established and Milestone 1 implementation is in progress.
 
 !! Milestones
-1. Repository and engineering foundation.
-2. Server process and network-node foundation.
-3. Persistence and user-data foundation.
-4. Cryptographic identities and local registration.
-5. Single-server community model.
-6. Basic single-server messaging application.
-7. Federation foundation.
-8. Cross-server membership and community messaging.
-9. Direct-message inbox and persistent notifications.
-10. Decentralized discovery and resilient reachability.
-11. Tor/I2P connectors and privacy hardening.
-12. Identity portability and operational maturity.
+0. Repository and engineering foundation.
+1. Server process and network-node foundation.
+2. Persistence and user-data foundation.
+3. Cryptographic identities and local registration.
+4. Single-server community model.
+5. Basic single-server messaging application.
+6. Federation foundation.
+7. Cross-server membership and community messaging.
+8. Direct-message inbox and persistent notifications.
+9. Decentralized discovery and resilient reachability.
+10. Tor/I2P connectors and privacy hardening.
+11. Identity portability and operational maturity.
 
 !! First product target
 Deliver a persistent single-server messaging MVP before requiring full decentralized discovery or advanced privacy-network transports.

@@ -9,7 +9,7 @@ Accepted by the project owner. Canonical decision: `docs/decisions/ADR-001-go-an
 Implement Acord's server in Go and use Go libp2p for the server networking adapter. Keep libp2p identities and types out of application identity and protocol contracts.
 
 !! Follow-up
-Milestone 1 must prototype two local nodes and select concrete libp2p configuration. The Go module path is currently provisional.
+Milestone 1 pins Go libp2p and validates two local nodes over TCP. The module path is `github.com/Lord-Jakub/Acord`; see the canonical ADR for dependency versions and trade-offs.
 
 !! Related
 - [[Architecture Overview]]

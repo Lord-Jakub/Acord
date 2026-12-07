@@ -2,7 +2,7 @@
 
 - **Protocol:** Acord authenticated server handshake
 - **Version:** 1
-- **Status:** Accepted specification; implementation pending
+- **Status:** Accepted specification; Go implementation and two-node test available
 - **Date:** 2026-12-07
 - **Normative scope:** Server identity derivation, transport-peer binding, and one bounded handshake over an authenticated bidirectional byte stream
 - **Out of scope:** User identity, user authentication, community authorization, federation events, discovery, relays, NAT traversal, anonymity and end-to-end encryption
@@ -147,7 +147,7 @@ Both endpoints run the same state machine independently:
 
 1. **Open:** Negotiate the exact versioned transport protocol and open a stream. Failure to negotiate is an unsupported-protocol failure.
 2. **Hello exchange:** Each endpoint writes one `PeerHello`, then reads one message. A `Reject` terminates the handshake. Any other message type or invalid `PeerHello` terminates it with the corresponding error.
-3. **Probe exchange:** Each endpoint generates and writes one `ProbeRequest`, then reads one message. It MUST receive a `ProbeResponse` echoing the nonce it sent. A `Reject`, wrong message, or wrong nonce terminates the handshake.
+3. **Probe exchange:** Each endpoint generates a cryptographically random 32-byte nonce and writes one `ProbeRequest`. Each endpoint then reads the other endpoint's `ProbeRequest`, writes one `ProbeResponse` echoing the nonce in that received request, and reads one `ProbeResponse` echoing its own nonce. A `Reject`, wrong message type, or wrong nonce terminates the handshake. Both requests MUST be written before either endpoint reads, so the exchange works symmetrically without assigning initiator/responder roles.
 4. **Commit binding state:** Atomically compare and durably record the accepted binding sequence and SHA-256 digest of the binding payload for the remote `(server_id, transport_id)`. Reject rollback or equal-sequence equivocation.
 5. **Established:** Report the remote `server_id`, transport identity, selected protocol version, and common known capabilities to the caller. The stream may then be closed; v1 defines no application data exchange after the probe.
 
@@ -239,6 +239,8 @@ An independent implementation MUST be able to reproduce the following fixtures a
 - Recovery of the same server ID and creation of a new transport identity/binding after loss of the machine key.
 
 The implementation must publish concrete binding and handshake byte fixtures alongside its tests. The identity derivation vector above is mandatory. [`test-vectors/server-identity-handshake-v1.json`](test-vectors/server-identity-handshake-v1.json) provides a complete deterministic identity, binding, hello-frame and probe fixture. The Markdown protocol remains canonical; test fixtures may be shared as language-neutral JSON/CBOR byte files.
+
+The symmetric probe sequence above resolves the previous ambiguous ordering: both endpoints send requests first, both answer the request received from the other endpoint, and both verify the response to their own request. This preserves the defined message fields while making the exchange implementable without initiator/responder roles.
 
 ## 10. References
 

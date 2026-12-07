@@ -2,12 +2,12 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Go project foundation; server implementation has not started
+**Status:** Milestone 1 server and network-node foundation implemented; broader application features remain planned
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
 
-The repository includes an initial Go project scaffold and engineering checks. It is not yet a running communication platform or a finished protocol standard.
+The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API and authenticated v1 peer handshake. It is not yet a user-facing communication platform or a finished protocol suite.
 
 ## Read these documents first
 
@@ -35,7 +35,7 @@ The project owner has selected Go and libp2p; see [ADR-001](docs/decisions/ADR-0
 
 ## Development quick start
 
-Install Go 1.26 or newer and GNU Make. Run `make check` for formatting, tests, vet and build; run `make run` to see the current server scaffold status. `golangci-lint` is available in CI through the pinned GitHub Action; it is not required for local checks. See [development setup](docs/development/SETUP.md).
+Install Go 1.26 or newer and GNU Make. Run `make check` for formatting, tests, vet and build. Initialize a server identity with `go run ./cmd/acord-server identity init --keystore ./server.key`, save the displayed recovery words offline, then create a v1 config from the example in [development setup](docs/development/SETUP.md) and start it with `go run ./cmd/acord-server run --config ./server.json`. Automated startup uses an owner-only passphrase file. `golangci-lint` is available in CI through the pinned GitHub Action; it is not required for local checks.
 
 Agents must not silently turn a candidate into a binding decision. Go and libp2p are now accepted choices; other candidate technologies remain undecided. Record important choices in an Architecture Decision Record (ADR).
 

@@ -19,4 +19,4 @@ build:
 	go build ./cmd/acord-server
 
 run:
-	go run ./cmd/acord-server
+	go run ./cmd/acord-server $(ARGS)

@@ -118,7 +118,7 @@ The community server knows that a mention or reply happened. It creates a notifi
 
 ## 8. Network and federation architecture
 
-The selected networking library is Go libp2p (see [ADR-001](../decisions/ADR-001-go-and-libp2p.md)). Its exact configuration and role in Acord still require a prototype. Acord must not treat libp2p's available capabilities as guarantees of reachability, anonymity or end-to-end encryption.
+The selected networking library is Go libp2p (see [ADR-001](../decisions/ADR-001-go-and-libp2p.md)). The Milestone 1 prototype at `internal/adapters/network/libp2p` uses authenticated libp2p streams over explicitly enabled TCP only. It does not enable discovery, relay or NAT mapping. Acord must not treat libp2p's available capabilities as guarantees of reachability, anonymity or end-to-end encryption.
 
 The application defines its own versioned protocols above the network layer. Network transport and application protocol are separate:
 

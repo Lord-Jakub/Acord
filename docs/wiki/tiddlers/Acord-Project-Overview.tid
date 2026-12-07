@@ -3,7 +3,7 @@ tags: Acord Project Architecture
 type: text/vnd.tiddlywiki
 
 !! Status
-Go project foundation established; application capabilities remain planned.
+Milestone 1 server and network-node foundation implemented; user-facing application capabilities remain planned.
 
 !! Purpose
 Acord is a decentralized, federated communication platform. People can operate independent community servers, users control portable cryptographic identities, and communities independently manage membership and moderation.
@@ -27,4 +27,4 @@ Identity, home-server address and network transport are separate concepts. A use
 - Application protocols are versioned independently from network transports.
 
 !! Current implementation state
-The repository includes a minimal Go scaffold and CI checks, but no working server or messaging behavior. See `docs/development/STATUS.md`.
+The repository includes server identity/recovery, encrypted keystore, strict process configuration, loopback health/readiness and a two-node authenticated libp2p handshake. User registration, persistence and messaging remain future milestones. See `docs/development/STATUS.md`.

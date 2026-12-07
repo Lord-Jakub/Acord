@@ -3,10 +3,13 @@ tags: Acord Protocols Operations
 type: text/vnd.tiddlywiki
 
 !! Status
-Accepted for Milestone 1; implementation pending. Canonical contract: `docs/protocols/server-health-api-v1.md`.
+Accepted and implemented for Milestone 1. Canonical contract: `docs/protocols/server-health-api-v1.md`.
 
 !! Scope
 Local-only HTTP liveness and readiness endpoints. The v1 listener is loopback-only and exposes no peer or user data.
+
+!! Source and tests
+`cmd/acord-server/main.go`; health behavior tests are in `cmd/acord-server/main_test.go`.
 
 !! Related
 - [[Protocol Map]]

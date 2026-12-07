@@ -1,6 +1,6 @@
 # Acord Server Identity Keystore v1
 
-- **Status:** Accepted Milestone 1 local data format; implementation pending
+- **Status:** Accepted Milestone 1 local data format; implementation and interoperability fixture available
 - **Purpose:** Protect the Acord root signing seed at rest with an operator passphrase
 - **Related:** [ADR-002](../decisions/ADR-002-server-identity-and-handshake.md), [server identity and handshake protocol](../protocols/server-identity-and-handshake-v1.md)
 
@@ -89,3 +89,5 @@ The operator-facing passphrase source is defined in [`server-process-v1.md`](ser
 ## 6. Conformance
 
 An implementation must verify Argon2id against the RFC 9106 test vectors and AES-GCM against NIST test vectors. Before claiming keystore-format interoperability, it must publish an Acord fixture containing the passphrase bytes, fixed test salt and nonce, root seed, derived key, AAD, ciphertext/tag, and decoded server ID. Production key generation MUST use fresh operating-system cryptographic randomness and MUST NOT use test fixtures.
+
+The public Acord fixture is [`test-vectors/server-keystore-v1.json`](test-vectors/server-keystore-v1.json). It records the exact UTF-8 passphrase, salt, nonce, root and host seeds, binding sequence floor, Argon2id result, AAD, ciphertext/tag and derived server ID. It contains fixed insecure test values and MUST NOT be used as an operator keystore.

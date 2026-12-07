@@ -3,7 +3,7 @@ tags: Acord Protocols Identity Networking
 type: text/vnd.tiddlywiki
 
 !! Status
-Accepted protocol specification; implementation pending. Canonical specification: `docs/protocols/server-identity-and-handshake-v1.md`.
+Accepted v1 protocol; Go implementation and local two-node exchange test available. Canonical specification: `docs/protocols/server-identity-and-handshake-v1.md`.
 
 !! Purpose
 Specifies a recoverable Acord server identity, a signed association with a distinct transport identity, and an open-by-default but least-privilege first handshake.
@@ -12,7 +12,7 @@ Specifies a recoverable Acord server identity, a signed association with a disti
 The Acord root key identifies the server. A separate libp2p host key identifies a network peer. A signed binding associates them. A valid handshake identifies a peer; it grants no access to community or user data.
 
 !! Source and tests
-Normative protocol: `docs/protocols/server-identity-and-handshake-v1.md`. Process/CLI contract: `docs/architecture/server-process-v1.md`. Key file format: `docs/architecture/server-keystore-v1.md`. Fixture: `docs/protocols/test-vectors/server-identity-handshake-v1.json`. Implementation and executable conformance tests are pending.
+Protocol implementation: `internal/peerproto`; identity derivation and binding: `internal/identity`; transport: `internal/adapters/network/libp2p`; rollback storage: `internal/peerstate`. The local two-node test is `internal/adapters/network/libp2p/node_test.go`. Normative protocol: `docs/protocols/server-identity-and-handshake-v1.md`; key file format: `docs/architecture/server-keystore-v1.md`; fixture: `docs/protocols/test-vectors/server-identity-handshake-v1.json`. Full negative conformance coverage remains in progress.
 
 !! Related
 - [[Protocol Map]]

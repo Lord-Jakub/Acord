@@ -3,19 +3,19 @@ tags: Acord Code Module Server Go
 type: text/vnd.tiddlywiki
 
 !! Status
-Buildable scaffold only; server behavior is planned for Milestone 1.
+Implemented Milestone 1 command and process entry point.
 
 !! Source
 `cmd/acord-server/main.go` in module `github.com/Lord-Jakub/Acord`.
 
 !! Responsibility
-Provides the initial executable entry point. It does not open a listener, load configuration, persist data or implement a protocol.
+Implements `identity init`, `identity restore` and `run`; loads the strict v1 configuration, starts the loopback health API, wires the identity, keystore, peer-state store and network adapter, then handles SIGINT/SIGTERM shutdown.
 
 !! Dependencies
-Uses only the Go standard library. The future libp2p adapter belongs under `internal/adapters/network/libp2p` and must not define application server identity.
+Uses `internal/config`, `internal/identity`, `internal/peerproto`, `internal/peerstate`, `internal/securefile` and `internal/adapters/network/libp2p`. The command is the composition root; it does not define transport or protocol identity.
 
 !! Checks
-`make check` runs formatting validation, `go test ./...`, `go vet ./...` and a build. This command package currently has no behavior tests because it only reports its scaffold status.
+`go test ./cmd/acord-server` covers health responses and option parsing. `make check` runs formatting validation, `go test ./...`, `go vet ./...` and a build.
 
 !! Related
 - [[Implementation Roadmap]]

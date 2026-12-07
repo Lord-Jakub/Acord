@@ -3,7 +3,7 @@ tags: Acord Code Module Operations Protocols
 type: text/vnd.tiddlywiki
 
 !! Status
-Milestone 1 implementation contract; implementation pending. Canonical document: `docs/architecture/server-process-v1.md`.
+Milestone 1 implementation contract; CLI, configuration and lifecycle implementation available with remaining conformance checks tracked in status. Canonical document: `docs/architecture/server-process-v1.md`.
 
 !! Scope
 Defines the `acord-server` identity and run commands, JSON configuration, bootstrap/reconnect behavior, persistent peer binding state, startup readiness and graceful shutdown.
