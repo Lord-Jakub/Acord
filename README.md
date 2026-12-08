@@ -2,7 +2,7 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Milestone 1 server and network-node foundation implemented; broader application features remain planned
+**Status:** Milestone 1 server and network-node foundation complete for the documented Linux development profile; broader application features remain planned
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
@@ -31,7 +31,7 @@ The repository includes an operable single-server process, recoverable server id
 
 ## Decision status
 
-The project owner has selected Go and libp2p; see [ADR-001](docs/decisions/ADR-001-go-and-libp2p.md). The server identity and first peer handshake are specified in `docs/protocols/server-identity-and-handshake-v1.md`. Storage, user identity, device model, discovery records, migration semantics and client framework remain open decisions unless an accepted ADR says otherwise.
+The project owner has selected Go and libp2p; see [ADR-001](docs/decisions/ADR-001-go-and-libp2p.md). The server identity and first peer handshake are specified in `docs/protocols/server-identity-and-handshake-v1.md`. The project owner has also accepted the prototype-first product sequence in [ADR-003](docs/decisions/ADR-003-prototype-first-roadmap.md): build user identity, base protocols and a usable client before broad hardening. Storage, user identity details, discovery records, migration semantics and client framework remain open decisions until specified or decided.
 
 ## Development quick start
 

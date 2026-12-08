@@ -14,6 +14,8 @@ Mandatory repository working rules. The full canonical instructions are in `AGEN
 - Update architecture/protocol Markdown and TiddlyWiki tiddlers when behavior or structure changes.
 - Record significant architectural choices in ADRs.
 - Keep progress and blockers reflected in `docs/development/STATUS.md`.
+- After a task is complete and checks pass, commit it and push to the configured GitHub remote by default; the project owner has given standing authorization. Do not include unrelated or sensitive files.
+- Follow the accepted prototype-first sequence: user identity and usable client/network slices before broad reliability and production hardening, while preserving security and protocol requirements.
 - Never invent cryptographic protocols or silently change wire contracts.
 - Specify every communication boundary independently of implementation, with enough detail for a separate compatible implementation; code alone is not the contract.
 

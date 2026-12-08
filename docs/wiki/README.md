@@ -124,3 +124,15 @@ When renaming a package or protocol, update all references and links. Do not lea
 ## 8. Validation
 
 At minimum, check that `.tid` files have a title, field/body separator and unique title. Check that internal links resolve. If a buildable TiddlyWiki instance is added later, add its build/import validation to CI and document the exact command.
+
+## 9. Previewing the source tiddlers locally
+
+Install Node.js, then install the TiddlyWiki command-line package with `npm install --global tiddlywiki`. Create a separate local wiki and copy the repository's source tiddlers into it:
+
+```sh
+tiddlywiki /tmp/acord-wiki --init server
+cp docs/wiki/tiddlers/*.tid /tmp/acord-wiki/tiddlers/
+tiddlywiki /tmp/acord-wiki --listen
+```
+
+Open `http://127.0.0.1:8080/`. The default listener is local-only. This preview is a copy: edits made in the running wiki are saved to `/tmp/acord-wiki`, not back to the repository. Copy changed `.tid` files back deliberately if you want to keep them in source control. The official Node.js instructions describe the [listen command](https://tiddlywiki.com/static/ListenCommand.html) and [server behavior](https://tiddlywiki.com/static/WebServer.html).

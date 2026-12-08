@@ -3,7 +3,7 @@ tags: Acord Project Roadmap
 type: text/vnd.tiddlywiki
 
 !! Status
-Canonical implementation sequence; Milestone 0 is established and Milestone 1 implementation is in progress.
+Canonical implementation sequence; Milestones 0–1 are complete. The accepted [[Prototype-First Product Sequence]] prioritizes user identity, a usable single-server client and a two-server prototype before broad hardening. Milestone 2 is next.
 
 !! Milestones
 0. Repository and engineering foundation.

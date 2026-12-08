@@ -1,0 +1,23 @@
+title: Server Process Configuration
+tags: Acord Code Module Operations Configuration
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented for process and config v1; startup/readiness, signal shutdown and passphrase-file behavior are covered by integration tests.
+
+!! Source
+`internal/config` and `cmd/acord-server`.
+
+!! Responsibility
+Loads the strict UTF-8 JSON v1 config, rejects duplicate/unknown fields and invalid transport addresses, resolves config paths, applies documented defaults, and wires command lifecycle, structured logs, loopback health API and shutdown.
+
+!! Important entry points
+`config.Load`, `config.Config.Validate`, commands `identity init`, `identity restore`, and `run`.
+
+!! Contracts and tests
+`docs/architecture/server-process-v1.md`, `docs/protocols/server-health-api-v1.md`, `docs/development/SETUP.md`; tests in `internal/config/config_test.go` and `cmd/acord-server/main_test.go`.
+
+!! Related
+- [[Server Command Scaffold]]
+- [[Server Health API]]
+- [[Server Network Adapter]]

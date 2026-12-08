@@ -1,0 +1,21 @@
+title: Server Network Adapter
+tags: Acord Code Module Networking
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented for the Milestone 1 TCP profile.
+
+!! Source
+`internal/adapters/network/libp2p`.
+
+!! Responsibility
+Owns libp2p host keys, Peer IDs, authenticated remote transport identity extraction, TCP listeners, stream registration and configured bootstrap dialing. It exposes raw authenticated transport identity bytes to `internal/peerproto`; it does not define `server_id` or handshake messages.
+
+!! Dependencies
+Uses Go libp2p `v0.52.0`, enables TCP only, and disables relay. `internal/peerproto` depends on a generic bounded byte-stream interface and does not import libp2p types.
+
+!! Tests
+`internal/adapters/network/libp2p/node_test.go` starts two independent loopback nodes, checks identity stability across endpoint changes, and checks rejection of an unsupported protocol identifier.
+
+!! Contracts
+`docs/architecture/server-process-v1.md`, `docs/protocols/server-identity-and-handshake-v1.md`, [[ADR 001 Go and libp2p]].

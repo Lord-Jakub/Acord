@@ -61,6 +61,9 @@ func run(args []string) int {
 		}
 		if err := identityCommand(args[1], path["--keystore"]); err != nil {
 			fmt.Fprintln(os.Stderr, "acord-server:", err)
+			if strings.Contains(err.Error(), "require stdin and stdout terminals") {
+				return 2
+			}
 			if errors.Is(err, identity.ErrUnlock) {
 				return 3
 			}
@@ -248,6 +251,7 @@ type healthState struct {
 
 func (h *healthState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
 		w.WriteHeader(http.StatusNotFound)
 		return
@@ -257,7 +261,6 @@ func (h *healthState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if r.URL.Path == "/healthz" {
 		if h.shutting.Load() {
 			w.WriteHeader(503)

@@ -1,0 +1,26 @@
+title: Server Identity Module
+tags: Acord Code Module Identity Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented for Milestone 1; identity and keystore fixtures are checked by the package tests.
+
+!! Source
+`internal/identity` in module `github.com/Lord-Jakub/Acord`.
+
+!! Responsibility
+Derives the v1 server root seed and `server_id`, creates/verifies signed transport bindings, and reads/writes the portable encrypted keystore. `cmd/acord-server` owns interactive init/restore prompts. The package does not own libp2p host lifecycle or user identity.
+
+!! Important entry points
+`DeriveRootSeed`, `ServerID`, `ValidateServerID`, `CreateBinding`, `VerifyBinding`, `EncryptKeystore`, `DecryptKeystore`, `ReadKeystore`, `WriteKeystore`.
+
+!! Security and data
+Uses BIP-39, HKDF-SHA-256, Ed25519, deterministic CBOR, Argon2id and AES-256-GCM exactly as specified. Recovery words and seeds are never logged. Keystore writes use [[Secure Local Files]].
+
+!! Tests and contracts
+`internal/identity/identity_test.go`; fixtures: `docs/protocols/test-vectors/server-identity-handshake-v1.json` and `docs/architecture/test-vectors/server-keystore-v1.json`. Canonical contracts: `docs/protocols/server-identity-and-handshake-v1.md` and `docs/architecture/server-keystore-v1.md`.
+
+!! Related
+- [[Server Identity and Handshake Design]]
+- [[Server Network Adapter]]
+- [[ADR 002 Server identity and handshake]]

@@ -1,0 +1,16 @@
+title: Prototype-First Product Sequence
+tags: Acord Decisions Roadmap
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted project-owner decision. Canonical record: `docs/decisions/ADR-003-prototype-first-roadmap.md`.
+
+!! Decision
+Complete user identity and minimum persistence, then a usable single-server client, then a two-server community/messaging prototype. Concentrate broad reliability, scale, operational and platform hardening in Milestone 5.
+
+!! Constraints
+Protocol specifications, security/privacy boundaries, authentication, authorization, input validation and focused correctness tests remain required during prototype work.
+
+!! Related
+- [[Implementation Roadmap]]
+- [[Architecture Overview]]

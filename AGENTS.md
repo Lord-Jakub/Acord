@@ -42,6 +42,14 @@ Keep `docs/development/STATUS.md` current when a task changes milestone status, 
 
 Never claim a test, build, migration or manual verification succeeded unless you actually ran it and observed the result. Distinguish a test that was not run from one that failed.
 
+When a requested task is complete and its checks pass, create a descriptive Git commit and push it to the configured GitHub remote by default. This is the project owner's standing authorization for completed repository work; do not ask for confirmation again. Include only changes belonging to the task. Never commit secrets, credentials, generated build outputs, or unrelated work. If the worktree contains changes whose ownership or intended inclusion is unclear, stop before committing and report the specific files.
+
+### Prototype-first delivery
+
+Follow the current sequencing decision in [ADR-003](docs/decisions/ADR-003-prototype-first-roadmap.md) and `ROADMAP.md`: deliver a coherent working prototype first, including its network foundation, base protocols, user identity and usable client journey. Schedule broad reliability, scale, operational and platform hardening after the end-to-end networked prototype works.
+
+Prototype sequencing does not relax security, privacy, protocol-specification, authentication, authorization, input-validation or data-integrity requirements. Each prototype increment still needs focused tests for its main user journey and security-critical rejection paths. Defer exhaustive failure matrices, load/chaos testing, broad platform coverage and production operations work to the robustness phase unless a current contract or a concrete risk makes them necessary sooner.
+
 ## 4. Code style and comments
 
 - Follow the formatter, linter and idioms of the language already used in the affected module.
@@ -156,6 +164,8 @@ Use the appropriate levels:
 - **Interoperability tests:** independently instantiated implementations or versions must interpret the same protocol fixtures consistently.
 
 For bug fixes, add a regression test that fails before the fix when practical. Include boundary conditions and failure paths, not only the happy path. Tests must not depend on public internet services unless the test is explicitly an opt-in external integration test.
+
+During prototype milestones, prioritize a tested end-to-end vertical slice and focused correctness/security failure cases. Reserve exhaustive reliability matrices, load/chaos testing, broad platform matrices and production recovery exercises for the roadmap's robustness phase, except where a current protocol contract or security risk requires them earlier.
 
 Run relevant tests after changes, then run broader tests, formatting, linting and static checks when feasible. Report exact commands and results.
 

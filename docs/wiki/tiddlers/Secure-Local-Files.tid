@@ -1,0 +1,23 @@
+title: Secure Local Files
+tags: Acord Code Module Security Operations
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented on Unix-like systems for Milestone 1.
+
+!! Source
+`internal/securefile`.
+
+!! Responsibility
+Provides non-following bounded reads, exclusive OS locks, and same-directory atomic file creation/replacement for the encrypted keystore and peer rollback state.
+
+!! Invariants
+Sensitive files and lock files are restricted to owner access. Atomic creates do not replace an existing path; updates sync the temporary file, replace the target and sync its directory. Symlink targets are not opened for sensitive reads.
+
+!! Tests and limitations
+Covered through identity and peer-state behavior tests. The implementation uses Unix `flock`, `O_NOFOLLOW` and POSIX mode bits; equivalent Windows locking and ACL handling are not implemented yet.
+
+!! Related
+- [[Server Identity Module]]
+- [[Server Peer State]]
+- `docs/architecture/server-keystore-v1.md`

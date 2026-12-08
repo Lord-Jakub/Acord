@@ -12,7 +12,7 @@ Specifies a recoverable Acord server identity, a signed association with a disti
 The Acord root key identifies the server. A separate libp2p host key identifies a network peer. A signed binding associates them. A valid handshake identifies a peer; it grants no access to community or user data.
 
 !! Source and tests
-Protocol implementation: `internal/peerproto`; identity derivation and binding: `internal/identity`; transport: `internal/adapters/network/libp2p`; rollback storage: `internal/peerstate`. The local two-node test is `internal/adapters/network/libp2p/node_test.go`. Normative protocol: `docs/protocols/server-identity-and-handshake-v1.md`; key file format: `docs/architecture/server-keystore-v1.md`; fixture: `docs/protocols/test-vectors/server-identity-handshake-v1.json`. Full negative conformance coverage remains in progress.
+Protocol implementation: `internal/peerproto`; identity derivation and binding: `internal/identity`; transport: `internal/adapters/network/libp2p`; rollback storage: `internal/peerstate`. Two-node and protocol rejection tests are in `internal/adapters/network/libp2p/node_test.go` and `internal/peerproto/handshake_test.go`. Normative protocol: `docs/protocols/server-identity-and-handshake-v1.md`; key file format: `docs/architecture/server-keystore-v1.md`; fixture: `docs/protocols/test-vectors/server-identity-handshake-v1.json`.
 
 !! Related
 - [[Protocol Map]]

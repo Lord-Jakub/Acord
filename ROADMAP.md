@@ -1,9 +1,9 @@
 # Acord Development Roadmap
 
-**Status:** Active implementation order; Milestone 0 foundation is established
-**Principle:** Build a reliable single-server foundation first, deliver a usable local messaging application, then add federation and advanced decentralization incrementally.
+**Status:** Milestones 0–1 complete; Milestone 2 is the next implementation phase
+**Principle:** Build the core network, base protocols, user identity and a usable client prototype first; then harden reliability, operations and platform support.
 
-This order intentionally avoids building the entire decentralized ecosystem before there is a tested server, persistent data model, identity lifecycle and basic application. Each phase should end with a working, testable increment.
+This order prioritizes an end-to-end single-server user journey followed by a small, working two-server journey. It avoids building the entire decentralized ecosystem before there is a usable prototype. Each phase should end with a working, testable increment.
 
 ## Milestone 0 — Repository and engineering foundation
 
@@ -34,197 +34,145 @@ Work:
 - Support local development endpoints and explicitly configured bootstrap peers. Do not require a public DHT or central service for the first two-node test.
 - Keep the transport adapter independent from application protocol payloads.
 
-Exit criteria:
-- Two local nodes can start, authenticate each other, exchange a test request/response and shut down cleanly.
-- Invalid peer identity, unsupported protocol version, malformed input, timeout and disconnect cases are tested.
-- Server identity remains stable when a network endpoint changes.
+Exit criteria (complete for the documented Linux development profile):
+- [x] Two local nodes can start, authenticate each other, exchange the v1 probe request/response and shut down cleanly.
+- [x] Invalid peer identity, unsupported protocol version, malformed input, timeout and disconnect cases are tested.
+- [x] Server identity remains stable when a network endpoint changes.
 
 Not included yet: production NAT traversal, public relays, Tor, I2P, DHT discovery or a global directory.
 
-## Milestone 2 — Persistence and user-data foundation
+## Milestone 2 — User identity and minimum persistence
 
-**Goal:** Establish durable, migratable storage before adding user-facing features.
-
-Work:
-- Compare SQLite and PostgreSQL for the initial deployment profile; decide through an ADR. SQLite is a reasonable local/small-installation candidate and PostgreSQL a candidate for larger installations, but neither is fixed by the source architecture.
-- Define repository interfaces for identity records, server configuration, community state, messages and event queues as the relevant phases arrive.
-- Implement versioned schema migrations, transactions, indexes, backup/restore guidance and test fixtures.
-- Define stable application IDs, timestamp semantics, retention boundaries and ownership of each data category.
-- Keep database-specific types out of domain and protocol packages.
-
-Exit criteria:
-- The server can initialize an empty database and migrate it deterministically.
-- Storage integration tests cover CRUD, constraints, transaction rollback, restart persistence and migration paths.
-- A disposable test database can be created and removed safely by automated tests.
-
-## Milestone 3 — Cryptographic identities and local registration
-
-**Goal:** Users can register with one server while retaining control of an identity that is not defined by a username or network address.
+**Goal:** Add only the durable data and identity foundations needed for a usable prototype.
 
 Work:
-- Specify identity ID derivation/representation, key ownership, signing inputs, key rotation, revocation and recovery before implementation. Cryptographic algorithms remain an explicit decision.
-- Implement identity creation/import using reviewed cryptographic libraries and safe key storage boundaries.
-- Implement local user registration, home-server assignment, local username/profile and identity-to-account mapping.
-- Implement signed server attestations for claims such as registration status. Clearly distinguish what an attestation proves from subjective reputation or trust.
-- Add device-registration concepts only to the extent required by the first client; do not silently assume one device per user forever.
+- Choose the initial database and record the deployment profile in an ADR. Prefer the least complex option that supports the prototype.
+- Define stable IDs, timestamp semantics, ownership and the minimum migration contract for local accounts, profiles, communities and messages.
+- Specify user identity derivation, key ownership, proof of control and recovery before implementation. Do not invent cryptography.
+- Implement local user identity creation/import, registration, authentication and profile lookup.
+- Keep database-specific types behind storage adapters; defer generalized repository abstractions until a real use case needs them.
 
 Exit criteria:
-- A user can create or import an identity, register with a local server, authenticate, retrieve their profile and prove control of the identity.
-- Invalid signatures, duplicate registration, key loss/rotation cases defined by the spec and unauthorized profile changes are tested.
-- Server records do not become the source of truth for the user's private key.
+- A local server can initialize its database and restart without losing registered identities or profiles.
+- Users retain their private identity keys; the server stores only data and credentials assigned to it by protocol.
+- Identity creation, registration and authentication have implementation-independent specs and focused tests.
 
-## Milestone 4 — Single-server community model
+## Milestone 3 — Usable single-server client prototype
 
-**Goal:** One server can host a usable community before federation is introduced.
+**Goal:** Deliver the first end-to-end Acord application on one server.
 
 Work:
-- Implement the server's own community, channels, memberships, local profiles, roles and permissions.
-- Add basic moderation actions and authorization checks.
-- Define community message ownership and retention policy.
-- Implement an application service layer independent from storage and network adapters.
+- Specify the client/server registration, authentication, community, channel and messaging protocols before implementing their network boundaries.
+- Implement a local community, channels, basic membership and the minimum permissions needed for safe operation.
+- Implement persistent message creation, history retrieval, pagination and a simple live-update path.
+- Choose a client framework through a small feasibility prototype, including browser networking constraints where relevant.
+- Build the minimal usable client to register/sign in, select a community/channel, read history and send messages.
+- Defer editing, deletion, advanced roles and elaborate moderation until the basic conversation journey works.
 
 Exit criteria:
-- A registered user can create or join the local community, view channels and perform only permitted actions.
-- Permission tests cover allowed and denied operations.
-- Community state survives restart.
+- Two users can register on one server and exchange persistent channel messages through the client.
+- The core user journey works after server and client restart.
+- Tests cover the end-to-end journey and essential authorization/input rejection.
 
-## Milestone 5 — Basic messaging application (single-server MVP)
+This is the first user-facing prototype. Do not delay it for global discovery, Tor/I2P, multi-device support or production operations.
 
-**Goal:** Deliver the first practical Acord application: a user can sign in, browse channels and exchange persistent messages on one server.
+## Milestone 4 — Networked two-server prototype
+
+**Goal:** Prove that the base protocols and user experience work across independently operated servers.
 
 Work:
-- Implement message creation, retrieval, pagination and channel-scoped ordering.
-- Implement a synchronization cursor so a reconnecting client requests only messages after its last confirmed position.
-- Add live delivery over a suitable client-facing connection. Keep the mechanism replaceable and do not confuse it with server-to-server federation.
-- Implement basic editing/deletion events only after their authorization and history semantics are specified.
-- Build the minimal client experience needed to register/sign in, select a community/channel, read history and send messages.
-- Keep the client framework choice open until a small native/browser feasibility prototype has been assessed.
+- Specify the minimum server descriptor, configured-peer, federation, cross-server membership and community-message contracts.
+- Use explicit bootstrap peers or exchanged descriptors; do not require a public DHT or central service.
+- Connect two server instances and let a user keep one home identity while joining and participating in a community hosted by the other server.
+- Extend the client to connect to the community server while preserving home-server identity ownership.
+- Keep initial federation behavior intentionally small; document delivery and availability limitations instead of implying production reliability.
 
 Exit criteria:
-- Two local users can exchange messages in a channel.
-- Messages remain available after server/client restart according to the retention policy.
-- A disconnected client can reconnect and synchronize missed messages without downloading the entire history.
-- End-to-end tests cover registration through message exchange and reconnect synchronization.
+- Two independently configured servers authenticate and exchange the base application events needed by the prototype.
+- A user from Server A can join a community on Server B and send/read messages there using the same identity.
+- The whole journey is reproducible locally without public internet services.
 
-**This is the first major product milestone.** Do not delay it until DHT discovery, Tor/I2P integration or full federation exists.
+## Milestone 5 — Robustness and production foundations
 
-## Milestone 6 — Federation foundation
-
-**Goal:** Two independently operated servers can authenticate and exchange application events.
+**Goal:** Harden the working networked prototype before expanding its feature surface.
 
 Work:
-- Specify and implement server descriptors, server authentication, protocol version negotiation and capability negotiation.
-- Implement a minimal server-to-server federation envelope and reliable delivery queue.
-- Start with explicitly configured peers or exchanged descriptors. Add signed descriptor validation and expiry.
-- Implement server-side address resolution using local cache first and verified signed location records next. Keep global decentralized discovery as a later fallback.
-- Add event IDs, idempotency, acknowledgements, retry limits, expiry and deduplication.
+- Add durable federation queues, event IDs, idempotency, acknowledgements, bounded retries, expiry and deduplication.
+- Expand protocol conformance and interoperability tests across malformed input, replay, duplicates, timeout, disconnect, restart and mixed versions.
+- Add resource quotas, abuse controls, monitoring, backup/restore and documented upgrade/recovery procedures.
+- Run load and fault-injection tests; assess supported platforms and add implementations deliberately.
+- Review security and privacy assumptions, logs, retention and operational exposure.
 
 Exit criteria:
-- Two servers can exchange authenticated, versioned events.
-- Duplicate delivery is harmless; unacknowledged events retry; invalid signatures and expired descriptors are rejected.
-- Federation continues to operate without permanent all-to-all connections.
+- Temporary failures do not silently lose or duplicate prototype events; recovery behavior is tested.
+- Operators can back up, restore, upgrade and monitor a server using documented procedures.
+- Resource limits and supported-platform boundaries are explicit and verified.
 
-## Milestone 7 — Cross-server membership and community access
+## Milestone 6 — Direct messages and persistent notifications
 
-**Goal:** A user registered on one home server can join a community hosted by another server without creating a second global identity.
+**Goal:** Add offline-capable private messaging and notification delivery through users' home servers.
 
 Work:
-- Implement membership request/accept/reject/leave/revoke flows.
-- Verify identity control and, where requested by policy, home-server attestations.
-- Store local membership records and local display names on the community server.
-- Resolve the member's home server for notifications and account-related requests.
-- Implement bans, allowlists and server-origin policy checks.
+- Select an established end-to-end encryption design before implementing message envelopes. Do not invent a custom cryptographic protocol.
+- Implement home-server inboxes for encrypted DM envelopes and persistent notification references.
+- Define multi-device, key rotation, device revocation, retention and recovery behavior.
 
 Exit criteria:
-- A user from Server A can join a community on Server B with the same identity.
-- Community moderation does not grant Server B control over the user's global identity or home-server inbox.
-- Membership state and policy decisions are auditable and tested.
+- An offline recipient can retrieve a delivered encrypted message later.
+- Intermediary servers do not need plaintext DM content under the selected design.
+- Retries do not create duplicate visible notifications.
 
-## Milestone 8 — Federated community messaging and synchronization
+## Milestone 7 — Decentralized discovery and resilient reachability
 
-**Goal:** Users can participate in remote communities with reliable message delivery and history synchronization.
+**Goal:** Make servers discoverable and reachable under real-world network conditions without a mandatory central directory.
 
 Work:
-- Connect the client to the community server for community messages, rather than routing every community message through the home server.
-- Implement remote-user session authorization, live delivery, per-channel cursors, pagination and retention behavior.
-- Define how a client authenticates to a community while preserving home-server identity ownership.
-- Add server-side resource limits and abuse controls for federated traffic.
+- Specify signed server descriptors, endpoint updates, sequence numbers, expiry and stale-record handling.
+- Add multiple bootstrap sources, then decentralized discovery if its trust and abuse model is justified.
+- Add NAT traversal and relay fallback with explicit route policy.
+- Ensure forbidden transports are never selected as fallback.
 
 Exit criteria:
-- Users homed on different servers can exchange messages in the same remote community.
-- Offline clients can retrieve missed messages according to the community server's history policy.
-- Home servers do not need to store a full copy of every community's history.
+- New nodes can join through more than one bootstrap source.
+- Direct failure falls back only to routes permitted by both sides.
+- No single discovery provider is authoritative or required for established peers.
 
-## Milestone 9 — Direct messages and persistent notifications
+## Milestone 8 — Optional privacy transports
 
-**Goal:** Provide offline-capable private messaging and notification delivery through users' home servers.
+**Goal:** Add Tor and I2P connectivity without overstating anonymity or treating transports as interchangeable.
 
 Work:
-- Finalize an established end-to-end encryption design; study Signal-style session designs and MLS for relevant group use cases. Do not invent a custom cryptographic protocol.
-- Implement home-server inboxes that persist encrypted DM envelopes for offline recipients.
-- Implement durable notification events for mentions/replies, including event IDs, deduplication, acknowledgements and retry behavior.
-- Keep community message storage on the community server; home servers store notification references/events rather than duplicating full history without a defined need.
-- Add multi-device, key rotation, device revocation and recovery design as explicit security work.
+- Design separate Tor and I2P connectors; do not assume they are native libp2p transports without evidence.
+- Test route selection and forbidden-route behavior.
+- Document metadata still visible to authenticated application servers.
 
 Exit criteria:
-- A message can be accepted by the recipient's home server while the recipient is offline and retrieved later.
-- Intermediary servers do not need plaintext DM content under the selected encryption design.
-- Notification retries do not create duplicate visible notifications.
+- Supported Tor/I2P configurations pass documented integration tests.
+- Restricted-route policies never fall back to forbidden clearnet routes.
+- User-facing privacy claims match tested behavior.
 
-## Milestone 10 — Decentralized discovery and resilient reachability
+## Milestone 9 — Portability and ecosystem maturity
 
-**Goal:** Servers can be discovered and reached under real-world network conditions without a mandatory central directory or fixed public IP.
-
-Work:
-- Implement decentralized discovery, potentially using a Kademlia-based DHT after its trust, abuse and availability model is specified.
-- Support multiple independently operated bootstrap nodes.
-- Add NAT traversal and relay fallback; test behavior where direct connections are impossible.
-- Add endpoint updates, descriptor sequence numbers, expiry and stale-record handling.
-- Add route selection that respects the intersection of sender and destination allow/deny policies.
-
-Exit criteria:
-- A new node can join through more than one bootstrap source.
-- Direct connection failure can fall back only to a route permitted by both sides' policies.
-- No single discovery node is authoritative or required for established peers to continue communicating.
-
-## Milestone 11 — Tor, I2P and privacy hardening
-
-**Goal:** Add optional privacy-network connectivity without pretending all transports are interchangeable.
-
-Work:
-- Design and test separate Tor and I2P connectors/adapters; do not assume they are native libp2p transports without implementation evidence.
-- Verify route-policy behavior, route failure and fallback restrictions.
-- Document metadata that remains visible to authenticated application servers.
-- Review logging, telemetry, presence, identity correlation and retention.
-
-Exit criteria:
-- Tor/I2P routes pass documented integration tests in supported configurations.
-- A Tor-only or I2P-only policy never falls back to forbidden clearnet routes.
-- User-facing documentation accurately describes what transport privacy does and does not protect.
-
-## Milestone 12 — Portability, operations and ecosystem maturity
-
-**Goal:** Make identity continuity, server administration and independent operation dependable.
+**Goal:** Make identity continuity and independent operation dependable across server moves and releases.
 
 Work:
 - Implement signed home-server location records and migration sequencing.
-- Design data export/import for profile, device registrations, inbox and notifications.
-- Add old-server forwarding as an optional convenience, never as an authority or migration prerequisite.
-- Complete backup/restore, monitoring, rate limits, quotas, administrative tooling and operational guides.
-- Run security reviews, interoperability testing and compatibility exercises across releases.
+- Design data export/import for profiles, devices, inboxes and notifications.
+- Keep old-server forwarding optional; it is never an authority or migration prerequisite.
+- Complete compatibility exercises, operational guides and remaining backup/recovery work.
 
 Exit criteria:
-- A user can move home servers without changing identity, subject to the documented data-portability limits.
-- Recovery behavior is tested, including old-server unavailability.
-- An independent operator can deploy, back up, upgrade and monitor a server from the published documentation.
+- A user can move home servers without changing identity, within documented data-portability limits.
+- Recovery works when the old server is unavailable.
+- Independent operators can deploy and upgrade using published documentation.
 
 ## Cross-cutting work in every milestone
 
-Security review, tests, observability, documentation, accessibility, compatibility and resource limits are not end-of-project chores. Each milestone must update its relevant architecture/protocol documents, TiddlyWiki entries, tests and status notes.
+Every milestone still requires protocol specifications before implementation crosses a communication boundary, essential security/privacy review, focused tests, documentation and an updated status. Prototype milestones prioritize a working end-to-end user journey; broad reliability, scale, operational and platform hardening is concentrated in Milestone 5.
 
 ## Explicitly defer until justified
 
-Do not make these prerequisites for the first single-server MVP:
+Do not make these prerequisites for the working networked prototype:
 
 - A global DHT or universal directory.
 - Blockchain or global reputation consensus.

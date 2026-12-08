@@ -1,0 +1,248 @@
+// Package config loads and validates the v1 server configuration contract.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/Lord-Jakub/Acord/internal/identity"
+	"github.com/Lord-Jakub/Acord/internal/jsonstrict"
+	"github.com/Lord-Jakub/Acord/internal/transportid"
+	ma "github.com/multiformats/go-multiaddr"
+)
+
+// Config is the validated v1 operator configuration.
+type Config struct {
+	ConfigVersion int `json:"config_version"`
+	Identity      struct {
+		KeystorePath string `json:"keystore_path"`
+	} `json:"identity"`
+	Network struct {
+		ListenMultiaddrs []string `json:"listen_multiaddrs"`
+		BootstrapPeers   []string `json:"bootstrap_peers"`
+		PeerStatePath    string   `json:"peer_state_path"`
+		PeerPolicy       struct {
+			AllowlistServerIDs []string     `json:"allowlist_server_ids"`
+			DenylistServerIDs  []string     `json:"denylist_server_ids"`
+			PinnedPeers        []PinnedPeer `json:"pinned_peers"`
+		} `json:"peer_policy"`
+	} `json:"network"`
+	Health struct {
+		ListenAddress string `json:"listen_address"`
+	} `json:"health"`
+	Logging struct {
+		Level string `json:"level"`
+	} `json:"logging"`
+	ShutdownTimeoutSeconds int `json:"shutdown_timeout_seconds"`
+}
+
+// PinnedPeer requires a server ID to use one configured transport Peer ID.
+type PinnedPeer struct {
+	ServerID string `json:"server_id"`
+	PeerID   string `json:"peer_id"`
+}
+
+// Load reads, strictly decodes, validates and resolves paths in a v1 config.
+func Load(path string) (Config, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+	if len(b) > 1<<20 {
+		return Config{}, errors.New("config exceeds 1 MiB")
+	}
+	if err := jsonstrict.Validate(b); err != nil {
+		return Config{}, fmt.Errorf("invalid config JSON: %w", err)
+	}
+	var c Config
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&c); err != nil {
+		return Config{}, fmt.Errorf("decode config: %w", err)
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return Config{}, errors.New("config must contain exactly one JSON object and no trailing data")
+	}
+	if err := c.Validate(); err != nil {
+		return Config{}, err
+	}
+	base, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Config{}, err
+	}
+	resolve := func(p string) string {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(base, p)
+		}
+		return filepath.Clean(p)
+	}
+	c.Identity.KeystorePath = resolve(c.Identity.KeystorePath)
+	if c.Network.PeerStatePath == "" {
+		c.Network.PeerStatePath = c.Identity.KeystorePath + ".peers.json"
+	} else {
+		c.Network.PeerStatePath = resolve(c.Network.PeerStatePath)
+	}
+	return c, nil
+}
+
+// Validate applies v1 defaults and checks all configured values.
+func (c *Config) Validate() error {
+	if c.ConfigVersion != 1 {
+		return errors.New("config_version must equal 1")
+	}
+	if strings.TrimSpace(c.Identity.KeystorePath) == "" {
+		return errors.New("identity.keystore_path is required")
+	}
+	if c.Network.ListenMultiaddrs == nil {
+		c.Network.ListenMultiaddrs = []string{"/ip4/127.0.0.1/tcp/0"}
+	}
+	if len(c.Network.ListenMultiaddrs) < 1 || len(c.Network.ListenMultiaddrs) > 16 {
+		return errors.New("network.listen_multiaddrs must contain 1 through 16 addresses")
+	}
+	if err := uniqueStrings(c.Network.ListenMultiaddrs, "listen address"); err != nil {
+		return err
+	}
+	for _, s := range c.Network.ListenMultiaddrs {
+		if _, err := parseTCPAddress(s, false); err != nil {
+			return fmt.Errorf("invalid listen address %q: %w", s, err)
+		}
+	}
+	if len(c.Network.BootstrapPeers) > 64 {
+		return errors.New("too many bootstrap peers")
+	}
+	if err := uniqueStrings(c.Network.BootstrapPeers, "bootstrap peer"); err != nil {
+		return err
+	}
+	for _, s := range c.Network.BootstrapPeers {
+		if _, err := parseTCPAddress(s, true); err != nil {
+			return fmt.Errorf("invalid bootstrap peer %q: %w", s, err)
+		}
+	}
+	if c.Health.ListenAddress == "" {
+		c.Health.ListenAddress = "127.0.0.1:8081"
+	}
+	host, port, err := net.SplitHostPort(c.Health.ListenAddress)
+	if err != nil {
+		return fmt.Errorf("invalid health.listen_address: %w", err)
+	}
+	if host != "127.0.0.1" && host != "::1" {
+		return errors.New("health listener must bind to IPv4 or IPv6 loopback")
+	}
+	pn, err := strconv.Atoi(port)
+	if err != nil || pn < 0 || pn > 65535 {
+		return errors.New("health port must be between 0 and 65535")
+	}
+	if c.Logging.Level == "" {
+		c.Logging.Level = "info"
+	}
+	switch c.Logging.Level {
+	case "debug", "info", "warn", "error":
+	default:
+		return errors.New("logging.level must be debug, info, warn, or error")
+	}
+	if c.ShutdownTimeoutSeconds == 0 {
+		c.ShutdownTimeoutSeconds = 10
+	}
+	if c.ShutdownTimeoutSeconds < 1 || c.ShutdownTimeoutSeconds > 120 {
+		return errors.New("shutdown_timeout_seconds must be 1 through 120")
+	}
+	for name, ids := range map[string][]string{"allowlist": c.Network.PeerPolicy.AllowlistServerIDs, "denylist": c.Network.PeerPolicy.DenylistServerIDs} {
+		if len(ids) > 10000 {
+			return fmt.Errorf("%s exceeds 10,000 IDs", name)
+		}
+		if err := uniqueStrings(ids, name+" server ID"); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := identity.ValidateServerID(id); err != nil {
+				return fmt.Errorf("invalid %s server ID %q", name, id)
+			}
+		}
+	}
+	if len(c.Network.PeerPolicy.PinnedPeers) > 10000 {
+		return errors.New("pinned_peers exceeds 10,000 entries")
+	}
+	seen := map[string]bool{}
+	for _, p := range c.Network.PeerPolicy.PinnedPeers {
+		if err := identity.ValidateServerID(p.ServerID); err != nil {
+			return fmt.Errorf("invalid pinned server ID %q", p.ServerID)
+		}
+		if _, _, err := transportid.CanonicalLibp2pPeerID(p.PeerID); err != nil {
+			return fmt.Errorf("invalid canonical pinned Peer ID %q", p.PeerID)
+		}
+		if seen[p.ServerID] {
+			return fmt.Errorf("duplicate pinned server ID %q", p.ServerID)
+		}
+		seen[p.ServerID] = true
+	}
+	return nil
+}
+
+func uniqueStrings(v []string, what string) error {
+	m := map[string]bool{}
+	for _, s := range v {
+		if m[s] {
+			return fmt.Errorf("duplicate %s %q", what, s)
+		}
+		m[s] = true
+	}
+	return nil
+}
+
+func parseTCPAddress(s string, withPeer bool) (ma.Multiaddr, error) {
+	a, err := ma.NewMultiaddr(s)
+	if err != nil {
+		return nil, err
+	}
+	parts := ma.Split(a)
+	want := 2
+	if withPeer {
+		want = 3
+	}
+	if len(parts) != want {
+		return nil, errors.New("only literal IP/TCP multiaddresses are supported")
+	}
+	if _, err := parts[0].ValueForProtocol(ma.P_IP4); err == nil {
+		v, _ := parts[0].ValueForProtocol(ma.P_IP4)
+		if net.ParseIP(v) == nil {
+			return nil, errors.New("invalid IPv4 literal")
+		}
+	} else if v, e := parts[0].ValueForProtocol(ma.P_IP6); e == nil {
+		if net.ParseIP(v) == nil {
+			return nil, errors.New("invalid IPv6 literal")
+		}
+	} else {
+		return nil, errors.New("address must begin with ip4 or ip6")
+	}
+	if _, err := parts[1].ValueForProtocol(ma.P_TCP); err != nil {
+		return nil, errors.New("address must use TCP")
+	}
+	port, _ := parts[1].ValueForProtocol(ma.P_TCP)
+	n, _ := strconv.Atoi(port)
+	if n < 0 || n > 65535 || (withPeer && n == 0) {
+		return nil, errors.New("invalid TCP port")
+	}
+	if withPeer {
+		v, err := parts[2].ValueForProtocol(ma.P_P2P)
+		if err != nil {
+			return nil, errors.New("bootstrap address must end in /p2p/<PeerID>")
+		}
+		if _, _, err := transportid.CanonicalLibp2pPeerID(v); err != nil {
+			return nil, errors.New("bootstrap Peer ID is not canonical")
+		}
+	}
+	return a, nil
+}

@@ -1,7 +1,7 @@
 # Acord Local Server Health API
 
 - **Version:** 1
-- **Status:** Accepted Milestone 1 operator API; implementation pending
+- **Status:** Accepted and implemented for Milestone 1
 - **Scope:** Local liveness and readiness checks for one server process
 
 This document defines an HTTP interface independently of Go or a particular monitoring tool. It is an operator API, not a federation or user API. The listener MUST bind to loopback only in v1; non-loopback administration requires a separately specified and secured interface.

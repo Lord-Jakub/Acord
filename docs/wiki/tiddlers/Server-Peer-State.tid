@@ -1,0 +1,22 @@
+title: Server Peer State
+tags: Acord Code Module Networking Storage Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented for v1 rollback protection.
+
+!! Source
+`internal/peerstate`.
+
+!! Responsibility and invariants
+Loads and durably commits each remote `(server_id, transport_id)` high-water sequence and SHA-256 digest. It rejects rollback and equal-sequence equivocation before a handshake reports success. The file contains no secrets; deleting it resets rollback history.
+
+!! Persistence boundary
+JSON v1 file, owner-only permissions, at most 10,000 sorted records and 2 MiB. Writes use same-directory temporary files, sync and atomic replacement through `internal/securefile`.
+
+!! Tests and contracts
+`internal/peerstate/store_test.go`; normative format and lifecycle: `docs/architecture/server-process-v1.md`.
+
+!! Related
+- [[Server Identity and Handshake Design]]
+- [[Secure Local Files]]
