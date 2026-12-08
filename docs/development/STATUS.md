@@ -36,11 +36,11 @@
 
 ## Current milestone
 
-**Milestone 3 — Usable single-server client: planning.** Milestone 2 is complete. The owner selected desktop-first, no mobile requirement, local passphrase, one auto-joining community, text plus edit/delete, and process-local sessions. The desktop shell/OS targets, web target timing, edit/delete policy and exact message limits remain open in [MILESTONE-3-PLAN.md](MILESTONE-3-PLAN.md). Do not implement remote client boundaries until their protocol documents are reviewed.
+**Milestone 3 — Usable single-server desktop and web clients: planning.** Milestone 2 is complete. The owner selected Linux first, desktop plus web clients, no mobile requirement, local passphrase, one auto-joining community, text with edit/delete, a configurable 1 MiB default / 16 MiB hard message limit, and process-local sessions. The client should work locally, cache recent history for offline reading, and require no central runtime service. The proposed Go-friendly desktop shell and web-code trust/distribution details are in [MILESTONE-3-PLAN.md](MILESTONE-3-PLAN.md). Do not implement remote client boundaries until their protocol documents are reviewed.
 
 ## Recommended next work
 
-1. Resolve the remaining Milestone 3 choices in the plan and run the desktop-shell feasibility spike.
+1. Select the Go desktop UI direction and run a Linux feasibility spike: Wails v3 with a shared Svelte web frontend, or a Go-only UI such as Fyne.
 2. Specify client/server API, client key vault, community/messaging and avatar contracts; then implement a tested single-server conversation journey. Broad reliability and production hardening remain Milestone 5.
 3. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives.
 

@@ -3,16 +3,16 @@ tags: Acord Project Roadmap Client Protocol
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed plan. The owner has accepted desktop-first, local-passphrase identity storage, one auto-joining community, text/edit/delete messages and process-local sessions. Desktop shell, OS release targets, web target timing, edit/delete policy and message limits remain open.
+Proposed plan. The owner has accepted standalone desktop plus web clients, Linux first, local-passphrase identity storage, one auto-joining community, text/edit/delete messages, a configurable 1 MiB default / 16 MiB hard message limit, author/admin deletion rules, process-local sessions and local caching for offline reading. Go desktop UI choice and web-client code trust/distribution remain to settle.
 
 !! Goal
 Deliver the first usable single-server client: identity registration/login, local key custody, community/channels, persistent text messages and live updates.
 
 !! Systems
-The plan proposes a standalone Tauri desktop shell with a locally bundled frontend, Go HTTP/JSON and WebSocket API, SQLite community/message persistence, avatar storage, local key vault and end-to-end testing. Runtime does not depend on central Acord services. Canonical boundary specs are required before implementation.
+The plan proposes a standalone Go desktop app plus a self-hostable web build sharing a Svelte/TypeScript frontend, Go HTTP/JSON and WebSocket API, SQLite community/message persistence, avatar storage, local cache and a passphrase-protected key vault. Wails v3 is the leading shell candidate; Fyne is the Go-only UI alternative. Runtime does not depend on central Acord services. Canonical boundary specs are required before implementation.
 
 !! Owner decisions
-Client form/trust boundary, initial browser/device targets, local key unlock, community onboarding, minimum chat feature set and session lifetime/restart behavior.
+Wails v3/shared frontend versus a Go-only UI, and the trusted-origin/self-hosting model for the web build.
 
 !! Canonical plan
 `docs/development/MILESTONE-3-PLAN.md`

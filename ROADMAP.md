@@ -62,7 +62,7 @@ Milestone 2 does not require a user-facing client, remote account API, session t
 
 ## Milestone 3 — Usable single-server client prototype
 
-**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md).
+**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md). The target is a standalone Linux desktop client and a self-hostable web build sharing the same frontend, with no central runtime service.
 
 **Goal:** Deliver the first end-to-end Acord application on one server.
 
@@ -72,9 +72,9 @@ Work:
 - Implement remote registration/login and session lifecycle, connecting the client to the Milestone 2 in-process identity/account core.
 - Implement avatar upload, validation, normalized storage and profile serving within the limits in identity v1.
 - Implement a local community, channels, basic membership and the minimum permissions needed for safe operation.
-- Implement persistent message creation, history retrieval, pagination and a simple live-update path.
+- Implement persistent message creation, editing/deletion, history retrieval, pagination and a simple live-update path; cache recent history locally for offline reading.
 - Choose a client framework through a small feasibility prototype, including browser networking constraints where relevant.
-- Build the minimal usable client to register/sign in, select a community/channel, read history and send messages.
+- Build the minimal usable desktop and web clients to register/sign in, select a community/channel, read history and send messages.
 - Include basic message editing/deletion in the text conversation slice; defer advanced roles and elaborate moderation.
 
 Exit criteria:
