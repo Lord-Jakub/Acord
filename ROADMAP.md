@@ -46,9 +46,10 @@ Not included yet: production NAT traversal, public relays, Tor, I2P, DHT discove
 **Goal:** Add only the durable data and identity foundations needed for a usable prototype.
 
 Work:
-- Choose the initial database and record the deployment profile in an ADR. Prefer the least complex option that supports the prototype.
-- Define stable IDs, timestamp semantics, ownership and the minimum migration contract for local accounts, profiles, communities and messages.
-- Specify user identity derivation, key ownership, proof of control and recovery before implementation. Do not invent cryptography.
+- Use the accepted SQLite prototype profile in ADR-005; define and implement its versioned migrations for the data needed by the prototype.
+- Define stable IDs, timestamp semantics, ownership and the minimum migration contract for local accounts and profiles; extend persistence for communities/messages with the Milestone 3 application slice.
+- [x] Specify user identity derivation, key ownership, proof of control, recovery and local account semantics in the accepted [identity v1 contract](docs/protocols/user-identity-v1.md); use its conformance vectors and do not invent cryptography.
+- [x] Specify the minimum SQLite schema, migration, transaction and backup contract in [user storage v1](docs/architecture/user-storage-sqlite-v1.md).
 - Implement local user identity creation/import, registration, authentication and profile lookup.
 - Keep database-specific types behind storage adapters; defer generalized repository abstractions until a real use case needs them.
 

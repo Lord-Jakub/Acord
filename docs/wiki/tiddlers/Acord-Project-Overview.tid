@@ -27,4 +27,4 @@ Identity, home-server address and network transport are separate concepts. A use
 - Application protocols are versioned independently from network transports.
 
 !! Current implementation state
-The repository includes server identity/recovery, encrypted keystore, strict process configuration, loopback health/readiness and a two-node authenticated libp2p handshake. The accepted [[Prototype-First Product Sequence]] prioritizes user identity and a usable client before broad hardening. User registration, persistence and messaging remain future milestones. See `docs/development/STATUS.md`.
+The repository includes server identity/recovery, encrypted keystore, strict process configuration, loopback health/readiness and a two-node authenticated libp2p handshake. [[User Identity Profile]] and SQLite are specified for Milestone 2 but not yet implemented. The accepted [[Prototype-First Product Sequence]] prioritizes a usable client and two-server slice before broad hardening. See `docs/development/STATUS.md`.

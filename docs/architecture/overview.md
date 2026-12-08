@@ -66,7 +66,7 @@ The implementation may run these roles in one server process and one deployment 
 
 ## 5. User identity and home-server model
 
-A user controls a cryptographic identity. Other participants verify signed statements using its public key. User identity derivation, key algorithms, rotation/revocation/recovery rules and device model remain open. The server identity and first peer handshake are specified in [`server-identity-and-handshake-v1.md`](../protocols/server-identity-and-handshake-v1.md); this does not define user identity.
+A user controls a cryptographic identity. Other participants verify signed statements using its public key. The accepted Milestone 2 identity derivation, recovery, proof-of-control and account profile are specified in [`user-identity-v1.md`](../protocols/user-identity-v1.md) and [ADR-004](../decisions/ADR-004-user-identity-and-account-model.md). V1 uses one shared root key across devices and has no per-device revocation or root-key succession. The server identity and first peer handshake remain separately specified in [`server-identity-and-handshake-v1.md`](../protocols/server-identity-and-handshake-v1.md).
 
 A home server:
 
@@ -196,7 +196,7 @@ These are logical boundaries, not a mandate for separate processes. Begin with a
 |---|---|---|
 | Server language | Go | Selected by project owner (ADR-001) |
 | Networking | Go libp2p / go-libp2p | Selected; adapter prototype required (ADR-001) |
-| Database | SQLite for small/local installations; PostgreSQL candidate for larger deployments | Open ADR |
+| Database | SQLite local-file database for the initial prototype; account schema v1 in [`user-storage-sqlite-v1.md`](user-storage-sqlite-v1.md) | Selected by project owner (ADR-005) |
 | Serialization | Protocol Buffers, CBOR and canonical JSON considered for different use cases | Open ADR; canonical signed bytes must be specified |
 | Client | Shared browser/native application logic preferred | Framework open; test browser networking constraints early |
 | E2E encryption | Study established Signal and MLS designs | Open security specification |

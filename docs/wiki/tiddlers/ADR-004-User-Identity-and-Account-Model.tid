@@ -1,0 +1,16 @@
+title: ADR-004 User Identity and Account Model
+tags: Acord Decisions Identity Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted project-owner decision. Canonical record: `docs/decisions/ADR-004-user-identity-and-account-model.md`.
+
+!! Decision
+Users hold a random-derived Ed25519 root key and BIP-39 recovery phrase. The server stores only the public key and local account data. V1 IDs derive from the public key; the mutable handle is `username@home_server_id`.
+
+!! Product constraints
+The same key works across devices. Root-key replacement creates a new identity in v1. Usernames are unique per home server. No server password or email is part of v1.
+
+!! Related
+- [[User Identity Profile]]
+- [[Prototype-First Product Sequence]]

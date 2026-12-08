@@ -1,0 +1,18 @@
+title: User Account Storage on SQLite v1
+tags: Acord Storage Identity
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted Milestone 2 adapter contract; implementation not started. Canonical schema, migration and transaction behavior: `docs/architecture/user-storage-sqlite-v1.md`.
+
+!! Responsibility
+Defines the initial SQLite schema and durable account/profile operations. It does not own identity validation, proof verification, network routes, sessions or private keys.
+
+!! Data and invariants
+One Acord process owns one local SQLite file. The database stores user ID, public key and local profile only; identity challenges remain bounded process-local state. Registration and profile updates are atomic. Schema v1 uses ordered transactional migrations, WAL and SQLite-consistent backups.
+
+!! Related
+- [[User Identity Profile]]
+- [[ADR-004 User Identity and Account Model]]
+- [[ADR-005 SQLite Prototype Storage]]
+- [[Implementation Roadmap]]

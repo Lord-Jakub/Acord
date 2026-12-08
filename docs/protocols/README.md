@@ -1,6 +1,6 @@
 # Acord Protocol Catalogue and Baseline Rules
 
-**Status:** Protocol catalogue; the server handshake v1 is specified, other areas remain conceptual or open
+**Status:** Protocol catalogue; server handshake v1 and user identity/registration core v1 are specified, other areas remain conceptual or open
 **Version:** 0.1
 
 The accepted first peer identity and handshake protocol is specified in [`server-identity-and-handshake-v1.md`](server-identity-and-handshake-v1.md). Implementations must conform to that document rather than infer behavior from Go code.
@@ -25,7 +25,7 @@ Every communication boundary in Acord—including server-to-server protocols, cl
 |---|---|---|---|
 | Peer handshake and capability negotiation | Server ↔ server | Authenticate server identity association; exchange the v1 probe capability | Specified in v1; first network milestone |
 | Local health API | Operator/monitor ↔ local server | Report liveness and readiness | Accepted for Milestone 1 |
-| Identity and registration | Client ↔ home server | Register/authenticate an identity and obtain local account data/attestations | Before local app |
+| User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Accepted in v1; transport binding before client API |
 | Server descriptor and discovery | Server ↔ discovery peers; server ↔ server | Publish/resolve signed endpoints and capabilities | Basic descriptor early; decentralized lookup later |
 | Identity location / migration | User/client ↔ servers | Publish the user's signed current home-server location | Later |
 | Membership | Client/home server ↔ community server | Request, approve, reject, leave and revoke community membership | Before federated community use |
@@ -104,26 +104,11 @@ The handshake v1 uses RFC 8949 core deterministic CBOR. Serialization choices fo
 
 The implementation-independent v1 contract is [`server-identity-and-handshake-v1.md`](server-identity-and-handshake-v1.md). It defines identity derivation and recovery, the signed transport binding, exact CBOR arrays and framing, state transitions, policy, errors, resource limits and test vectors. It authenticates a server identity but grants no application authorization. Future changes require a new protocol version or a compatible extension as specified there.
 
-### 6.2 Identity registration and server attestation
+### 6.2 User identity and registration core
 
-**Purpose:** Let a user register an identity with a home server and allow that server to issue signed claims about its local registration.
+The accepted core identity model and registration proof semantics are specified in [`user-identity-v1.md`](user-identity-v1.md), with deterministic derivation and signature fixtures in [`test-vectors/user-identity-v1.json`](test-vectors/user-identity-v1.json). The user's root private key stays client-held; mutable usernames and home-server locations are delivery data. The HTTP/WebSocket routes, sessions and avatar transfer are separately specified before the Milestone 3 client API is implemented.
 
-**Participants:** User client and home server; attestations may later be verified by community servers.
-
-**Conceptual registration flow:**
-
-1. Client creates or imports an identity using the specified key-management process.
-2. Client proves control of the identity to the home server.
-3. Server checks local registration policy and uniqueness rules.
-4. Server creates a local account mapping, username/profile and home-server relationship.
-5. Server returns registration status and, where defined, a signed attestation.
-6. Client stores the server association and required account metadata safely.
-
-**Attestation claims:** An attestation may assert that an identity is registered, its registration date, current registration status or a policy-specific standing claim. It represents the issuer's claim only; verifiers decide whether to trust the issuer and the claim type.
-
-**Invariants:** The server does not own the user's private key or global identity. A local username is not a global ID. Attestation expiry, revocation and status-check semantics must be explicit.
-
-**Open details:** Identity format, key algorithms, account recovery, device credentials, proof-of-control challenge, attestation schema and revocation semantics are not yet finalized.
+Server attestation semantics remain open. Any later attestation MUST represent the issuing home server's claim only and MUST define expiry, revocation and trust semantics before implementation.
 
 ### 6.3 Server descriptor and discovery
 

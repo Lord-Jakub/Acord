@@ -21,6 +21,7 @@ Application services depend on domain logic and ports. Infrastructure adapters i
 
 !! Key boundaries
 - User identity is distinct from a local account.
+- The accepted [[User Identity Profile]] keeps the root private key user-controlled; username and home server form a mutable handle.
 - Application `server_id` is distinct from the network `PeerID`.
 - Community message history belongs to the community server.
 - Persistent user inbox and notification data belongs to the home server.

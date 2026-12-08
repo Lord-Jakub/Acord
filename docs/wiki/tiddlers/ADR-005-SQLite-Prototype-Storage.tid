@@ -1,0 +1,13 @@
+title: ADR-005 SQLite Prototype Storage
+tags: Acord Decisions Storage
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted project-owner decision. Canonical record: `docs/decisions/ADR-005-sqlite-prototype-storage.md`.
+
+!! Decision
+Use one server-owned local SQLite database file for the prototype, with versioned migrations and storage-adapter boundaries. Defer PostgreSQL unless a concrete deployment need appears.
+
+!! Related
+- [[Implementation Roadmap]]
+- [[Prototype-First Product Sequence]]

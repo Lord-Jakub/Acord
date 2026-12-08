@@ -31,7 +31,7 @@ The repository includes an operable single-server process, recoverable server id
 
 ## Decision status
 
-The project owner has selected Go and libp2p; see [ADR-001](docs/decisions/ADR-001-go-and-libp2p.md). The server identity and first peer handshake are specified in `docs/protocols/server-identity-and-handshake-v1.md`. The project owner has also accepted the prototype-first product sequence in [ADR-003](docs/decisions/ADR-003-prototype-first-roadmap.md): build user identity, base protocols and a usable client before broad hardening. Storage, user identity details, discovery records, migration semantics and client framework remain open decisions until specified or decided.
+The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage (ADR-005), and the prototype-first product sequence (ADR-003). Server identity is specified in `docs/protocols/server-identity-and-handshake-v1.md`; the accepted user identity and registration core is specified in `docs/protocols/user-identity-v1.md` and ADR-004. The initial SQLite account schema and migration contract is specified in `docs/architecture/user-storage-sqlite-v1.md`. Discovery records, migration semantics and client framework remain open until their roadmap phase.
 
 ## Development quick start
 

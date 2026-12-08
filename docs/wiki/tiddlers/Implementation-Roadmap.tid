@@ -3,21 +3,19 @@ tags: Acord Project Roadmap
 type: text/vnd.tiddlywiki
 
 !! Status
-Canonical implementation sequence; Milestones 0–1 are complete. The accepted [[Prototype-First Product Sequence]] prioritizes user identity, a usable single-server client and a two-server prototype before broad hardening. Milestone 2 is next.
+Canonical implementation sequence; Milestones 0–1 are complete. [[ADR-005 SQLite Prototype Storage]], [[User Identity Profile]] and [[User Account Storage on SQLite v1]] establish Milestone 2 implementation inputs. The accepted [[Prototype-First Product Sequence]] prioritizes identity, a usable single-server client and a two-server prototype before broad hardening.
 
 !! Milestones
 0. Repository and engineering foundation.
 1. Server process and network-node foundation.
-2. Persistence and user-data foundation.
-3. Cryptographic identities and local registration.
-4. Single-server community model.
-5. Basic single-server messaging application.
-6. Federation foundation.
-7. Cross-server membership and community messaging.
-8. Direct-message inbox and persistent notifications.
-9. Decentralized discovery and resilient reachability.
-10. Tor/I2P connectors and privacy hardening.
-11. Identity portability and operational maturity.
+2. User identity and minimum local persistence.
+3. Usable single-server client prototype.
+4. Networked two-server prototype.
+5. Robustness and production foundations.
+6. Direct messages and persistent notifications.
+7. Decentralized discovery and resilient reachability.
+8. Optional privacy transports.
+9. Identity portability and ecosystem maturity.
 
 !! First product target
 Deliver a persistent single-server messaging MVP before requiring full decentralized discovery or advanced privacy-network transports.
