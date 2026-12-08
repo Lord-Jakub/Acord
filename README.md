@@ -2,12 +2,12 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Milestones 0–2 complete; Milestone 2 provides the user identity and SQLite account foundation. Milestone 3 will add client key custody, account API, avatars and the usable client.
+**Status:** Milestones 0–2 complete; Milestone 2 provides the user identity and SQLite account foundation. Milestone 3 adds Wails v3 desktop and self-hostable web clients with local key custody and account API.
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
 
-The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API, authenticated v1 peer handshake, and an in-process user identity/registration core backed by SQLite. User keys remain caller-controlled; durable client key storage, remote account sessions, avatar transfer and the usable client are Milestone 3 work. It is not yet a user-facing communication platform or a finished protocol suite.
+The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API, authenticated v1 peer handshake, and an in-process user identity/registration core backed by SQLite. User keys remain caller-controlled; durable client key storage, remote account sessions, avatar transfer and the usable client are Milestone 3 work. The accepted client direction is a standalone Wails v3 desktop app and an independently hostable web build; runtime API traffic goes directly to the chosen Acord server. It is not yet a user-facing communication platform or a finished protocol suite.
 
 ## Read these documents first
 
@@ -31,7 +31,7 @@ The repository includes an operable single-server process, recoverable server id
 
 ## Decision status
 
-The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage (ADR-005), and the prototype-first product sequence (ADR-003). Server identity is specified in `docs/protocols/server-identity-and-handshake-v1.md`; the accepted user identity and registration core is specified in `docs/protocols/user-identity-v1.md` and ADR-004. The initial SQLite account schema and migration contract is specified in `docs/architecture/user-storage-sqlite-v1.md`. Discovery records, migration semantics and client framework remain open until their roadmap phase.
+The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage (ADR-005), the prototype-first product sequence (ADR-003), and the Wails v3 desktop/shared web client direction (ADR-006). Server identity is specified in `docs/protocols/server-identity-and-handshake-v1.md`; the accepted user identity and registration core is specified in `docs/protocols/user-identity-v1.md` and ADR-004. The initial SQLite account schema and migration contract is specified in `docs/architecture/user-storage-sqlite-v1.md`. Discovery records and federation migration semantics remain open until their roadmap phase.
 
 ## Development quick start
 

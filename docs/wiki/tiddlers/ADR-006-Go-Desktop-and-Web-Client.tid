@@ -1,0 +1,17 @@
+title: ADR 006 Go Desktop and Self-Hostable Web Client
+tags: Acord Decisions Client Architecture
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted project-owner decision. Canonical record: `docs/decisions/ADR-006-go-desktop-and-web-client.md`.
+
+!! Decision
+Use Wails v3 with a shared Svelte/TypeScript/Vite frontend for standalone Linux desktop and static web builds. The project owner provides the official web client, and anyone may host the static client. Application traffic goes directly from client to selected Acord server. Desktop bundles its own code and has no central runtime dependency.
+
+!! Trust boundary
+Web users trust the origin hosting the JavaScript client. Desktop users run locally installed client code, independent of home-server-hosted UI.
+
+!! Related
+- [[Milestone 3 Plan]]
+- [[Implementation Roadmap]]
+- [[User Identity Profile]]

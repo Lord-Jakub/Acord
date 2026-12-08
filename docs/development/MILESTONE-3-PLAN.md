@@ -1,7 +1,9 @@
 # Milestone 3 Plan — Usable Single-Server Client
 
-**Status:** Proposed plan; owner product decisions are recorded in Section 8. Linux is the initial target; desktop framework and web distribution details are subject to a short feasibility spike.
+**Status:** Owner-approved product plan; Wails v3 selected. Linux is the initial target; a short feasibility spike will validate packaging and Go identity reuse before full implementation.
 **Goal:** Two people can create or recover a user identity, register/login to one Acord server, join its initial community, and exchange persistent channel messages through a usable client.
+
+**Visual direction:** The client UI should be strongly inspired by Discord's familiar navigation and conversation layout: a server/community rail, channel list, central message timeline and composer, with profile/member details where useful. Use Acord's own name, icons, colors and assets; do not copy Discord branding or artwork.
 
 ## 1. Scope
 
@@ -17,7 +19,7 @@ In scope:
 - Local cache of recent community/channel metadata and fetched messages for offline reading; server is the source of truth and reconnect refreshes from its cursor.
 - An operator-configurable secure client/API listener and local development setup.
 
-At runtime both clients communicate only with Acord servers selected by the user. They must not depend on a central login, discovery, telemetry, push-notification or application-hosting service. The desktop app bundles its frontend assets and does not fetch executable UI code from the home server. The web app is a static build that can be self-hosted; an optional public hosting location is not required by the protocol or client runtime.
+At runtime both clients communicate only with Acord servers selected by the user. They must not depend on a central login, discovery, telemetry, push-notification or application-hosting service. The desktop app bundles its frontend assets and does not fetch executable UI code from the home server. The web app is a static build that anyone can host; the project owner will also operate the official web client. Static hosting delivers the application code only: the web app connects directly to the selected Acord server for API/WebSocket traffic and does not proxy through the official host. Users trust the origin serving web-client code with the code that runs locally; the standalone desktop app avoids that remote-code trust.
 
 Out of scope: federation, multi-server membership, direct messages, E2E encryption, file attachments, advanced roles/moderation, presence, reliable offline event queues and production-scale hardening. Robust federation queues and broad operational hardening remain Milestone 5 work.
 
@@ -40,6 +42,7 @@ Completion requires the journey above in both the standalone Linux desktop app a
 - Identity create/import/recovery, recovery-phrase confirmation, local passphrase unlock and explicit logout/lock.
 - Registration/login/profile screens, including avatar selection and upload.
 - Community/channel list, paginated history, text composer, connection state and live message updates.
+- Discord-inspired app shell and conversation ergonomics, adapted to Acord's server/community model and kept usable at desktop window sizes.
 - A local cache for recent server data so users can browse recently fetched history without a connection; queued/offline sending is out of scope.
 - A local vault adapter that encrypts the root key at rest and never puts keys or recovery words in application logs, analytics or server requests.
 
@@ -77,21 +80,21 @@ Do not load remote HTML, scripts or other executable client assets from a home s
 
 ## 4. Proposed tools
 
-These are recommendations for the feasibility spike, not accepted dependencies yet:
+The owner selected Wails v3 and a shared Svelte/TypeScript/Vite frontend. Other dependencies below remain candidates pending review and the feasibility spike:
 
 | Area | Proposed tool | Reason / constraint |
 |---|---|---|
 | Server | Existing Go toolchain, `net/http`, existing SQLite adapter | Fits the current modular monolith and avoids a second server runtime. |
 | WebSocket | `coder/websocket` candidate | Small Go API integrated with `net/http`; still requires version/license/security review. |
-| Desktop shell | Wails v3 candidate | Keeps the desktop application host and bindings in Go and embeds static frontend assets; adds an OS WebView requirement. Pin an exact release and test Linux packaging. |
-| Client UI | TypeScript + Svelte + Vite as a static single-page frontend | Build once for Wails desktop and as a self-hostable web app. No SSR or remotely loaded home-server assets. |
+| Desktop shell | Wails v3 (selected) | Keeps the desktop application host and bindings in Go and embeds static frontend assets; adds an OS WebView requirement. Pin an exact stable release and test Linux packaging. |
+| Client UI | TypeScript + Svelte + Vite as a static single-page frontend (selected) | Build once for Wails desktop and as a self-hostable web app. No SSR or remotely loaded home-server assets. |
 | Identity primitives | Reuse Go `internal/useridentity` natively and test compiling the core to WebAssembly; TypeScript libraries are fallback | Shared protocol vectors are the acceptance gate. Do not write cryptographic primitives. |
 | Local vault | Encrypted file in desktop app's private data directory and encrypted browser storage for web, unlocked by local passphrase; share a specified vault format if practical | Never persist a plaintext root key. Vault passphrase is local-only and distinct from the empty BIP-39 passphrase in identity v1. |
 | Local cache | SQLite for desktop and IndexedDB for web, with a bounded recent-history cache | Enables offline reading without changing server authority; no offline send queue in M3. |
 | Tests | Go unit/storage/API tests, shared JSON vectors, frontend tests and desktop/web end-to-end tests | Verify protocol parity and both clients' two-user journey against a local server. |
 | Build/dependencies | Go/Wails CLI plus npm with a committed lockfile for frontend; pin Go, Wails and Node versions in setup/CI | Reproducible Linux desktop package and static web build; no runtime package-manager or central service dependency. |
 
-The feasibility spike should test Wails v3 local asset embedding, Linux WebView prerequisites and packaging, Go identity core compilation for both native and WebAssembly, encrypted vault persistence, restrictive webview permissions/CSP, and shared frontend behavior in Wails and a normal browser. Record the framework choice in an ADR after the spike. Wails v3 uses a Go backend with a web frontend and OS WebView, which allows the frontend to be reused in a browser build ([Wails architecture](https://wails.io/quick-start/why-wails/), [Wails v3 release](https://wails.io/blog/wails-v3-released/)). It reached v3.0 in October 2026 and v2 is now maintenance-only, so keep the prototype pinned and review release stability rather than adopting nightly builds ([release policy](https://wails.io/contributing/release-policy/)). If “stay with Go” means Go-only UI code, Fyne is an alternative and supports browser delivery, but uses its own widget UI model instead of sharing a conventional Svelte web UI ([Fyne](https://fyne.io/), [Fyne web app](https://docs.fyne.io/started/webapp/)).
+The feasibility spike should test Wails v3 local asset embedding, Linux WebView prerequisites and packaging, Go identity core compilation for both native and WebAssembly, encrypted vault persistence, restrictive webview permissions/CSP, and shared frontend behavior in Wails and a normal browser. Wails v3 uses a Go backend with a web frontend and OS WebView, which allows the frontend to be reused in a browser build ([Wails architecture](https://wails.io/quick-start/why-wails/), [Wails v3 release](https://wails.io/blog/wails-v3-released/)). It reached v3.0 in October 2026 and v2 is now maintenance-only, so pin a stable release and validate it rather than adopting nightly builds ([release policy](https://wails.io/contributing/release-policy/)).
 
 ## 5. Protocol documents required before implementation
 
@@ -129,23 +132,23 @@ Update the protocol catalogue and linked TiddlyWiki entries as these specs are a
 - Message size is configurable per server, defaults to 1 MiB, and has a 16 MiB hard protocol ceiling (owner-approved).
 - Authors may edit/delete their own messages; community owners/admins may delete any message; no edit-history UI. Deletion keeps a tombstone after clearing body content (owner-approved).
 
-The project owner has accepted the product defaults below; remaining tool/distribution details follow.
+The project owner has accepted the product and client distribution decisions below. Remaining steps are technical validation and protocol specification, not unresolved product choices.
 
-## 8. Owner decisions and remaining choices
+## 8. Project-owner decisions
 
 ### Accepted by the project owner
 
 1. **Client direction:** Standalone desktop app and web app are both included. Both communicate with user-selected Acord servers without requiring a central Acord service.
-2. **Device scope:** Desktop is the target; mobile is not a Milestone 3 requirement. Linux is the initial supported OS.
-3. **Key unlock:** Protect the local identity vault with a local passphrase.
-4. **Community onboarding:** One server-owned community, default `general` channel, registration auto-joins, server operator is initial owner/admin.
-5. **Messages:** Text, edit and delete are in scope; defer other message features. Message size is server-configurable; owner accepted the proposed 1 MiB default and 16 MiB hard ceiling. Owner approved authors editing/deleting their own messages, owners/admins deleting any message, no edit history, and body-clearing tombstones.
-6. **Sessions:** In-memory sessions; a server restart requires login again.
+2. **Desktop framework:** Use Wails v3 with a shared Svelte/TypeScript/Vite frontend. Keep the desktop shell and server in Go. Validate a pinned stable Wails v3 release with a Linux feasibility spike.
+3. **Device scope:** Desktop is the target; mobile is not a Milestone 3 requirement. Linux is the initial supported OS.
+4. **Web distribution and trust:** Anyone may host the static web client, and the project owner will provide the official web client. The host serves frontend files only; the client talks directly to the Acord server selected by the user. Web users trust their chosen hosting origin to provide the client code. The locally bundled desktop app is the option for users who want to control the client code and communicate only with servers directly.
+5. **Key unlock:** Protect the local identity vault with a local passphrase.
+6. **Community onboarding:** One server-owned community, default `general` channel, registration auto-joins, server operator is initial owner/admin.
+7. **Messages:** Text, edit and delete are in scope; defer other message features. Message size is server-configurable, with a 1 MiB default and 16 MiB hard ceiling. Authors may edit/delete their own messages, owners/admins may delete any message, there is no edit history, and deletion clears the body but keeps a tombstone.
+8. **Sessions:** In-memory sessions; a server restart requires login again.
+9. **Visual direction:** Strongly Discord-inspired navigation and conversation layout, with original Acord branding and assets.
 
-### Still needs owner input
-
-1. **Desktop shell:** The strongest Go fit is Wails v3 with a Svelte/TypeScript/Vite UI shared by desktop and web. The desktop host, native identity core and server remain Go; web UI and presentation use TypeScript. Do you want the client UI itself to be Go-only? If so, Fyne is the alternative, with a different UI toolkit and browser build. Wails v3 was released in October 2026; the feasibility spike should pin and validate a stable release before adoption.
-2. **Web distribution:** Proposed default is a self-hostable static build; no official central host is required. The user must trust the origin serving the web client code. Home servers should not serve executable client files because they could alter code that handles identity keys. Is this distribution/trust model acceptable?
+No additional product decisions are required before Milestone 3 protocol design. Network schemas, vault cryptography parameters, cache eviction and resource-limit details must still be specified and reviewed before implementation.
 
 ## 9. External technical references
 

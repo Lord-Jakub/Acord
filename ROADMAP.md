@@ -62,18 +62,18 @@ Milestone 2 does not require a user-facing client, remote account API, session t
 
 ## Milestone 3 — Usable single-server client prototype
 
-**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md). The target is a standalone Linux desktop client and a self-hostable web build sharing the same frontend, with no central runtime service.
+**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md) and [ADR-006](docs/decisions/ADR-006-go-desktop-and-web-client.md). The target is a Wails v3 Linux desktop client and self-hostable web build sharing a Discord-inspired frontend; client API traffic goes directly to selected Acord servers without a central runtime service.
 
 **Goal:** Deliver the first end-to-end Acord application on one server.
 
 Work:
 - Specify the client/server registration, authentication, session, avatar, community, channel and messaging protocols before implementing their network boundaries.
-- Implement client-side key import, recovery and durable protection using platform secure storage or a specified encrypted vault; keep recovery material out of server requests and logs.
+- Implement client-side key import/recovery and a local-passphrase encrypted vault; keep recovery material out of server requests and logs.
 - Implement remote registration/login and session lifecycle, connecting the client to the Milestone 2 in-process identity/account core.
 - Implement avatar upload, validation, normalized storage and profile serving within the limits in identity v1.
 - Implement a local community, channels, basic membership and the minimum permissions needed for safe operation.
 - Implement persistent message creation, editing/deletion, history retrieval, pagination and a simple live-update path; cache recent history locally for offline reading.
-- Choose a client framework through a small feasibility prototype, including browser networking constraints where relevant.
+- Validate the selected Wails v3 desktop shell and shared web frontend through a small Linux feasibility prototype.
 - Build the minimal usable desktop and web clients to register/sign in, select a community/channel, read history and send messages.
 - Include basic message editing/deletion in the text conversation slice; defer advanced roles and elaborate moderation.
 
