@@ -2,12 +2,12 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Milestones 0–1 complete; Milestone 2 user identity and SQLite account core implemented for the documented Linux development profile. No client-facing account API or usable client yet.
+**Status:** Milestones 0–2 complete; Milestone 2 provides the user identity and SQLite account foundation. Milestone 3 will add client key custody, account API, avatars and the usable client.
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
 
-The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API, authenticated v1 peer handshake, and an in-process user identity/registration core backed by SQLite. It is not yet a user-facing communication platform or a finished protocol suite.
+The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API, authenticated v1 peer handshake, and an in-process user identity/registration core backed by SQLite. User keys remain caller-controlled; durable client key storage, remote account sessions, avatar transfer and the usable client are Milestone 3 work. It is not yet a user-facing communication platform or a finished protocol suite.
 
 ## Read these documents first
 

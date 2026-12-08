@@ -1,6 +1,6 @@
 # Acord Development Roadmap
 
-**Status:** Milestones 0–1 complete; Milestone 2 backend identity/storage core implemented, with scope closure documented in [the completion review](docs/development/MILESTONE-2-COMPLETION-REVIEW.md); Milestone 3 client/API work follows its protocol specifications
+**Status:** Milestones 0–2 complete; Milestone 2 delivers the backend identity/storage foundation. Milestone 3 adds the usable client and its API, key custody and avatar flow.
 **Principle:** Build the core network, base protocols, user identity and a usable client prototype first; then harden reliability, operations and platform support.
 
 This order prioritizes an end-to-end single-server user journey followed by a small, working two-server journey. It avoids building the entire decentralized ecosystem before there is a usable prototype. Each phase should end with a working, testable increment.
@@ -54,16 +54,21 @@ Work:
 - Keep database-specific types behind storage adapters; defer generalized repository abstractions until a real use case needs them.
 
 Exit criteria:
-- A local server can initialize its database and restart without losing registered identities or profiles.
-- Users retain their private identity keys; the server stores only data and credentials assigned to it by protocol.
-- Identity creation, registration and authentication have implementation-independent specs and focused tests.
+- [x] A local server can initialize its database and restart without losing registered identities or profiles.
+- [x] User identity creation returns the recovery phrase to the caller, and the private key is held by the caller in memory; the server never receives or stores user private keys or recovery phrases. Durable client key storage is Milestone 3 work.
+- [x] Identity creation, registration and authentication have implementation-independent specs and focused tests.
+
+Milestone 2 does not require a user-facing client, remote account API, session tokens or avatar transfer. The avatar profile field remains unset until its Milestone 3 API and storage behavior are specified. The project owner's scope decision and audit are recorded in [the completion review](docs/development/MILESTONE-2-COMPLETION-REVIEW.md).
 
 ## Milestone 3 — Usable single-server client prototype
 
 **Goal:** Deliver the first end-to-end Acord application on one server.
 
 Work:
-- Specify the client/server registration, authentication, community, channel and messaging protocols before implementing their network boundaries.
+- Specify the client/server registration, authentication, session, avatar, community, channel and messaging protocols before implementing their network boundaries.
+- Implement client-side key import, recovery and durable protection using platform secure storage or a specified encrypted vault; keep recovery material out of server requests and logs.
+- Implement remote registration/login and session lifecycle, connecting the client to the Milestone 2 in-process identity/account core.
+- Implement avatar upload, validation, normalized storage and profile serving within the limits in identity v1.
 - Implement a local community, channels, basic membership and the minimum permissions needed for safe operation.
 - Implement persistent message creation, history retrieval, pagination and a simple live-update path.
 - Choose a client framework through a small feasibility prototype, including browser networking constraints where relevant.

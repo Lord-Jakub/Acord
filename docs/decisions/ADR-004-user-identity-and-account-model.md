@@ -27,6 +27,12 @@ Milestone 2 needs a user identity that survives username changes and home-server
 - Client storage and client/server transport/session bindings require their own specification before a user-facing client API is implemented.
 - The core profile is accepted for Milestone 2; transport routes, session tokens and avatar upload framing are deferred to the client/server API specification.
 
+## Project-owner scope decision — 2026-12-08
+
+- Milestone 2 is complete with the in-process identity/account service and SQLite persistence. Returning recovery material to the caller and holding the key in caller-owned memory is sufficient for this backend-foundation milestone; durable client key storage is deferred to Milestone 3.
+- Remote registration/login, session lifecycle and avatar upload/serving are Milestone 3 requirements and must be specified before their client/server boundary is implemented.
+- The avatar field remains optional and unset in the Milestone 2 service. Its inclusion in the accepted profile model does not imply that upload or serving is implemented.
+
 ## Alternatives considered
 
 - Deriving the identity key from a password, username, email or server data was rejected because those inputs are guessable, mutable or controlled by others.

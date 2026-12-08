@@ -3,10 +3,10 @@ tags: Acord Project Roadmap Identity
 type: text/vnd.tiddlywiki
 
 !! Status
-Backend identity and SQLite account foundation implemented. Whether Milestone 2 is complete depends on the owner's scope decision for the usable client boundary.
+Milestone 2 complete by project-owner decision: the in-process identity/account service and SQLite persistence are the milestone deliverables.
 
 !! Review
-The identity library, in-process account service and SQLite adapter have corresponding specifications and tests. Client-side durable key custody, remote API/session lifecycle and avatar transfer are not implemented. The canonical review records the code-to-contract audit and the three decisions required to close milestone scope.
+The identity library, in-process account service and SQLite adapter have corresponding specifications and tests. Durable client key custody, remote API/session lifecycle and avatar transfer are explicitly assigned to Milestone 3.
 
 !! Canonical review
 `docs/development/MILESTONE-2-COMPLETION-REVIEW.md`
