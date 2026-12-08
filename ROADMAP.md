@@ -75,7 +75,7 @@ Work:
 - Implement persistent message creation, history retrieval, pagination and a simple live-update path.
 - Choose a client framework through a small feasibility prototype, including browser networking constraints where relevant.
 - Build the minimal usable client to register/sign in, select a community/channel, read history and send messages.
-- Defer editing, deletion, advanced roles and elaborate moderation until the basic conversation journey works.
+- Include basic message editing/deletion in the text conversation slice; defer advanced roles and elaborate moderation.
 
 Exit criteria:
 - Two users can register on one server and exchange persistent channel messages through the client.
