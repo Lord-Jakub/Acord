@@ -62,6 +62,8 @@ Milestone 2 does not require a user-facing client, remote account API, session t
 
 ## Milestone 3 — Usable single-server client prototype
 
+**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md).
+
 **Goal:** Deliver the first end-to-end Acord application on one server.
 
 Work:

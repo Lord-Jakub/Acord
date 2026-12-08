@@ -5,6 +5,9 @@ type: text/vnd.tiddlywiki
 !! Status
 Canonical implementation sequence; Milestones 0–2 are complete. Milestone 2 delivered the backend identity/storage foundation. [[Milestone 2 Completion Review]] records the owner's scope decision: durable client key custody, remote account API/sessions and avatars belong to Milestone 3. [[User Identity Profile]], [[User Account Service]] and [[User Account Storage on SQLite v1]] cover the implemented core.
 
+!! Milestone 3
+See [[Milestone 3 Plan]] for the proposed client/API systems, tools, implementation sequence and owner decisions.
+
 !! Milestones
 0. Repository and engineering foundation.
 1. Server process and network-node foundation.

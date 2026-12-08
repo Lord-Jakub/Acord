@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-08
 **Status:** Milestones 0–2 complete for the documented Linux development profile. Milestone 2 is the backend identity and local persistence foundation; Milestone 3 adds the user-facing account flow and client.
-**Validation:** `GOCACHE=/tmp/acord-go-cache make check` passed on Linux (format, all tests including loopback server/network integration, vet and build) before the latest documentation-only edits. Identity vectors, SQLite migration/constraints/backup-restore and config v1/v2 were covered. Latest source wiki validation checked 25 tiddlers and 70 resolving links; `git diff --check` passed.
+**Validation:** `GOCACHE=/tmp/acord-go-cache make check` passed on Linux before the latest documentation-only edits. Identity vectors, SQLite migration/constraints/backup-restore and config v1/v2 were covered. Latest source wiki validation checked 26 tiddlers and 75 resolving links; `git diff --check` passed.
 **Product sequence:** Prototype-first roadmap accepted in [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md). Complete user identity and a usable single-server client, then a two-server slice; concentrate broad hardening in Milestone 5.
 **Milestone 2 decisions:** SQLite is selected in [ADR-005](../decisions/ADR-005-sqlite-prototype-storage.md). User identity, recovery and local account semantics are specified in [user-identity-v1.md](../protocols/user-identity-v1.md) and accepted in ADR-004; the minimum durable schema and adapter behavior are specified in [user-storage-sqlite-v1.md](../architecture/user-storage-sqlite-v1.md).
 **Milestone 2 scope decision:** The project owner confirmed that the in-process identity/account service and SQLite persistence complete Milestone 2. Caller-managed recovery and in-memory key use are sufficient here. Durable client key storage, remote registration/login and sessions, and avatar transfer are Milestone 3 work. See the [completion review](MILESTONE-2-COMPLETION-REVIEW.md) and [ADR-004](../decisions/ADR-004-user-identity-and-account-model.md).
@@ -36,12 +36,12 @@
 
 ## Current milestone
 
-**Milestone 2 — User identity and minimum persistence: complete.** The server initializes/migrates a private SQLite account database; the in-process identity library and account service support recovery, signed registration/login, local profile lookup/update and persisted accounts. M2 does not include durable client key storage, remote account transport/session lifecycle or avatar transfer. These are explicit Milestone 3 work, alongside the usable client.
+**Milestone 3 — Usable single-server client: planning.** Milestone 2 is complete. A detailed proposed system/tool plan and the remaining project-owner choices are in [MILESTONE-3-PLAN.md](MILESTONE-3-PLAN.md). Do not implement remote client boundaries until their protocol documents are reviewed.
 
 ## Recommended next work
 
-1. Design the client/server registration, authentication, session, avatar and client key custody contracts, then build the usable single-server client journey.
-2. Extend persistence for communities, channels and messages as part of that application slice; then build the two-server prototype. Broad reliability and production hardening remain Milestone 5.
+1. Resolve the six owner decisions in the Milestone 3 plan.
+2. Specify client/server API, client key vault, community/messaging and avatar contracts; then implement a tested single-server conversation journey. Broad reliability and production hardening remain Milestone 5.
 3. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives.
 
 ## Open design work for later milestones
