@@ -3,7 +3,7 @@ tags: Acord Project Architecture
 type: text/vnd.tiddlywiki
 
 !! Status
-Milestone 1 server and network-node foundation complete for the documented Linux development profile; user-facing application capabilities remain planned.
+Milestones 0–1 complete; Milestone 2 user identity/account and SQLite storage core implemented for the documented Linux development profile. A usable client remains planned.
 
 !! Purpose
 Acord is a decentralized, federated communication platform. People can operate independent community servers, users control portable cryptographic identities, and communities independently manage membership and moderation.
@@ -27,4 +27,4 @@ Identity, home-server address and network transport are separate concepts. A use
 - Application protocols are versioned independently from network transports.
 
 !! Current implementation state
-The repository includes server identity/recovery, encrypted keystore, strict process configuration, loopback health/readiness and a two-node authenticated libp2p handshake. [[User Identity Profile]] and SQLite are specified for Milestone 2 but not yet implemented. The accepted [[Prototype-First Product Sequence]] prioritizes a usable client and two-server slice before broad hardening. See `docs/development/STATUS.md`.
+The repository includes server identity/recovery, encrypted keystore, strict config v1/v2, loopback health/readiness, a two-node authenticated libp2p handshake, an in-process user identity/registration core and SQLite account persistence. No client-facing account API or usable client exists yet. The accepted [[Prototype-First Product Sequence]] prioritizes that client and a two-server slice before broad hardening. See `docs/development/STATUS.md`.

@@ -2,12 +2,12 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Milestone 1 server and network-node foundation complete for the documented Linux development profile; broader application features remain planned
+**Status:** Milestones 0–1 complete; Milestone 2 user identity and SQLite account core implemented for the documented Linux development profile. No client-facing account API or usable client yet.
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
 
-The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API and authenticated v1 peer handshake. It is not yet a user-facing communication platform or a finished protocol suite.
+The repository includes an operable single-server process, recoverable server identity, encrypted keystore, local health API, authenticated v1 peer handshake, and an in-process user identity/registration core backed by SQLite. It is not yet a user-facing communication platform or a finished protocol suite.
 
 ## Read these documents first
 
@@ -35,7 +35,7 @@ The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage
 
 ## Development quick start
 
-Install Go 1.26 or newer and GNU Make. Run `make check` for formatting, tests, vet and build. Initialize a server identity with `go run ./cmd/acord-server identity init --keystore ./server.key`, save the displayed recovery words offline, then create a v1 config from the example in [development setup](docs/development/SETUP.md) and start it with `go run ./cmd/acord-server run --config ./server.json`. Automated startup uses an owner-only passphrase file. `golangci-lint` is available in CI through the pinned GitHub Action; it is not required for local checks.
+Install Go 1.26 or newer and GNU Make. Run `make check` for formatting, tests, vet and build. Initialize a server identity with `go run ./cmd/acord-server identity init --keystore ./server.key`, save the displayed recovery words offline, then create a config v2 from the example in [development setup](docs/development/SETUP.md) and start it with `go run ./cmd/acord-server run --config ./server.json`. Automated startup uses an owner-only passphrase file. `golangci-lint` is available in CI through the pinned GitHub Action; it is not required for local checks.
 
 Agents must not silently turn a candidate into a binding decision. Go and libp2p are now accepted choices; other candidate technologies remain undecided. Record important choices in an Architecture Decision Record (ADR).
 

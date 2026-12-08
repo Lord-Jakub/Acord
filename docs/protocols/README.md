@@ -106,7 +106,7 @@ The implementation-independent v1 contract is [`server-identity-and-handshake-v1
 
 ### 6.2 User identity and registration core
 
-The accepted core identity model and registration proof semantics are specified in [`user-identity-v1.md`](user-identity-v1.md), with deterministic derivation and signature fixtures in [`test-vectors/user-identity-v1.json`](test-vectors/user-identity-v1.json). The user's root private key stays client-held; mutable usernames and home-server locations are delivery data. The HTTP/WebSocket routes, sessions and avatar transfer are separately specified before the Milestone 3 client API is implemented.
+The accepted core identity model and registration proof semantics are specified in [`user-identity-v1.md`](user-identity-v1.md), with deterministic derivation and signature fixtures in [`test-vectors/user-identity-v1.json`](test-vectors/user-identity-v1.json). The in-process derivation, proof and account service are implemented in `internal/useridentity` and `internal/useraccount`. The user's root private key stays client-held; mutable usernames and home-server locations are delivery data. The HTTP/WebSocket routes, sessions, key-vault format and avatar transfer are separately specified before the Milestone 3 client API is implemented.
 
 Server attestation semantics remain open. Any later attestation MUST represent the issuing home server's claim only and MUST define expiry, revocation and trust semantics before implementation.
 

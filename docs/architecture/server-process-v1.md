@@ -2,7 +2,7 @@
 
 - **Status:** Milestone 1 implementation contract
 - **Version:** 1
-- **Scope:** Server commands, JSON configuration, bootstrap-peer lifecycle, local peer state, startup, readiness and shutdown
+- **Scope:** Server commands, JSON configuration v1/v2, bootstrap-peer lifecycle, local peer state, startup, readiness and shutdown
 - **Related contracts:** [server identity and handshake](../protocols/server-identity-and-handshake-v1.md), [local health API](../protocols/server-health-api-v1.md), [encrypted keystore](server-keystore-v1.md)
 
 This document defines the operator-facing process behavior independently of Go. The command-line and configuration interfaces are stable contracts for v1. A conforming implementation must not require callers to infer behavior from source code.
@@ -50,13 +50,19 @@ Unknown commands, missing required flags, duplicate flags, or invalid flag value
 
 The file is UTF-8 JSON as defined by RFC 8259. It MUST be no larger than 1 MiB, contain exactly one JSON object and no trailing data, and have no duplicate object member names. Object member order is insignificant. Unknown fields, invalid types, non-integral numbers, and invalid values are errors. No environment-variable expansion, tilde expansion, or implicit path search occurs. Relative paths resolve against the directory containing the config file.
 
-Only `config_version` and `identity.keystore_path` are required. The following example is a complete valid configuration:
+Only `config_version` and `identity.keystore_path` are required in config v1. Config v2 additionally requires `storage.database_path`. The following example is a complete valid config v2; config v1 remains accepted for servers that do not enable Milestone 2 persistence:
 
 ```json
 {
-  "config_version": 1,
+  "config_version": 2,
   "identity": {
     "keystore_path": "./server.key"
+  },
+  "storage": {
+    "database_path": "./private/accounts.sqlite"
+  },
+  "registration": {
+    "mode": "open"
   },
   "network": {
     "listen_multiaddrs": ["/ip4/127.0.0.1/tcp/0"],
@@ -82,8 +88,10 @@ Only `config_version` and `identity.keystore_path` are required. The following e
 
 | Field | Type | Required | Default and validation |
 |---|---|---:|---|
-| `config_version` | integer | Yes | Must equal `1` |
+| `config_version` | integer | Yes | `1` or `2`; v2 adds user storage and registration policy |
 | `identity.keystore_path` | string | Yes | Non-empty path; must refer to a valid v1 keystore |
+| `storage.database_path` | string | v2 | Required for config v2; relative paths resolve against the config directory; parent directory and file must be private to the server user |
+| `registration.mode` | string | No, v2 only | `open` (default for local development) or `closed`; config v1 MUST omit this field |
 | `network.listen_multiaddrs` | array of strings | No | `["/ip4/127.0.0.1/tcp/0"]`; 1–16 distinct addresses |
 | `network.bootstrap_peers` | array of strings | No | Empty; at most 64 distinct multiaddresses |
 | `network.peer_state_path` | string | No | Resolved keystore path plus `.peers.json` |
@@ -96,11 +104,11 @@ Only `config_version` and `identity.keystore_path` are required. The following e
 
 An empty allowlist and empty denylist mean that every reachable peer may attempt the identity handshake. If the allowlist is non-empty, only listed server IDs may complete it. A denylisted ID is always rejected. A `pinned_peers` entry additionally requires the authenticated transport Peer ID to equal that entry for the given server ID.
 
-V1 config changes that add or change fields require a new `config_version`. V1 readers reject unknown fields rather than guessing their meaning. Existing v1 command names and flag semantics remain stable; compatible additions are allowed, while changing or removing an existing command or flag requires a documented migration.
+Config v1 accepts only v1 fields; v2 fields in a v1 object are rejected. Config v2 keeps the v1 server settings and adds the required storage path and optional registration mode. Readers reject unknown fields rather than guessing their meaning. Any future field additions or semantic changes require another config version.
 
 Allowlist and denylist entries MUST be unique. Pinned peer IDs MUST be valid canonical libp2p Peer IDs. A health address uses standard `host:port` syntax; IPv6 loopback is written `[::1]:<port>`.
 
-V1 config changes that add or change fields require a new `config_version`. V1 readers reject unknown fields rather than guessing their meaning. Existing v1 command names and flag semantics remain stable; compatible additions are allowed, while changing or removing an existing command or flag requires a documented migration.
+Existing command names and flag semantics remain stable; changing or removing an existing command or flag requires a documented migration.
 
 Listener multiaddresses in v1 use only literal IPv4/IPv6 plus TCP:
 
@@ -140,9 +148,10 @@ The process MUST obtain an exclusive OS lock at `<keystore-path>.lock` and `<pee
 1. Parse flags and validate the complete JSON configuration. Invalid config exits `2` before opening network listeners.
 2. Bind the configured health listener. During initialization, `/healthz` reports liveness and `/readyz` reports `not_ready`.
 3. Read and decrypt the keystore, verify the root identity, derive the server ID and libp2p host identity, and load/lock peer state. Identity failure exits `3`; local file or state-lock errors exit `4`.
-4. Create the libp2p host identity and derive its Peer ID. Host-key or adapter initialization failure exits `4`.
-5. Create a new signed local server-peer binding on every process start, using `sequence = issued_at = current Unix second`, requiring the value to be greater than the stored floor. If the wall clock has not advanced beyond the floor, wait until it has. Persist the updated encrypted keystore before listening for peer handshakes. While running, renew the binding when 30 days or less remain and persist its new sequence floor.
-6. Bind the libp2p listeners and install the v1 handshake handler. Network listener failure exits `4`. Begin bootstrap-peer dialing asynchronously. The server becomes ready when local listeners and handlers are available; it does not wait for any peer to connect.
+4. For config v2, open and exclusively lock the SQLite database, apply migrations, validate the schema and construct the local identity/registration core. Database or migration failure exits `4` before readiness. Config v1 does not open a user database.
+5. Create the libp2p host identity and derive its Peer ID. Host-key or adapter initialization failure exits `4`.
+6. Create a new signed local server-peer binding on every process start, using `sequence = issued_at = current Unix second`, requiring the value to be greater than the stored floor. If the wall clock has not advanced beyond the floor, wait until it has. Persist the updated encrypted keystore before listening for peer handshakes. While running, renew the binding when 30 days or less remain and persist its new sequence floor.
+7. Bind the libp2p listeners and install the v1 handshake handler. Network listener failure exits `4`. Begin bootstrap-peer dialing asynchronously. The server becomes ready when local listeners, handlers and any configured v2 local storage are available; it does not wait for any peer to connect.
 
 Runtime logs are structured JSON written to stderr. They include timestamp, severity and message, and may include non-sensitive context. On successful network startup, an info record MUST include the Acord `server_id`, canonical libp2p `peer_id`, and active listen multiaddresses (including the `/p2p/<PeerID>` component) so an operator can configure another node's bootstrap address. Logs MUST NOT include passphrases, recovery words, private key bytes, message contents, or full config/keystore contents. Log fields are diagnostic and are not a stable machine API; use the health API for machine status.
 
@@ -156,7 +165,7 @@ An accepted connection remains managed by libp2p after the handshake stream clos
 
 ## 6. Graceful shutdown
 
-On SIGINT or SIGTERM, transition to not-ready immediately, stop accepting new application handshakes, cancel bootstrap retries and in-flight handshakes, then close the libp2p host. Keep the health listener available during cleanup: `/healthz` returns `shutting_down` and `/readyz` returns `not_ready`. Close the health listener after cleanup or when `shutdown_timeout_seconds` elapses, whichever comes first. Normal signal shutdown exits `0`; a cleanup timeout is logged and the process still exits `0` after closing remaining listeners.
+On SIGINT or SIGTERM, transition to not-ready immediately, stop accepting new application handshakes, cancel bootstrap retries and in-flight handshakes, then close the libp2p host and the configured SQLite database. Keep the health listener available during cleanup: `/healthz` returns `shutting_down` and `/readyz` returns `not_ready`. Close the health listener after cleanup or when `shutdown_timeout_seconds` elapses, whichever comes first. Normal signal shutdown exits `0`; a cleanup timeout is logged and the process still exits `0` after closing remaining listeners.
 
 ## 7. Conformance
 

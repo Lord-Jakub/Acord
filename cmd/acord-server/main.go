@@ -21,11 +21,13 @@ import (
 	"unicode/utf8"
 
 	libp2padapter "github.com/Lord-Jakub/Acord/internal/adapters/network/libp2p"
+	sqliteadapter "github.com/Lord-Jakub/Acord/internal/adapters/storage/sqlite"
 	"github.com/Lord-Jakub/Acord/internal/config"
 	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/peerproto"
 	"github.com/Lord-Jakub/Acord/internal/peerstate"
 	"github.com/Lord-Jakub/Acord/internal/securefile"
+	"github.com/Lord-Jakub/Acord/internal/useraccount"
 	"golang.org/x/term"
 )
 
@@ -343,6 +345,26 @@ func serve(configPath, passFile string) error {
 	if err != nil {
 		_ = healthListener.Close()
 		return exitError{2, err.Error()}
+	}
+	if cfg.ConfigVersion == 2 {
+		accountStore, err := sqliteadapter.Open(ctx, cfg.Storage.DatabasePath)
+		if err != nil {
+			_ = healthListener.Close()
+			return exitError{4, fmt.Sprintf("initialize user database: %v", err)}
+		}
+		registrationOpen := cfg.Registration.Mode == "open"
+		accountService, err := useraccount.NewService(accountStore, secrets.RootSeed, registrationOpen, useraccount.Options{})
+		if err != nil {
+			_ = accountStore.Close()
+			_ = healthListener.Close()
+			return exitError{4, fmt.Sprintf("initialize user identity service: %v", err)}
+		}
+		defer func() {
+			accountService.Close()
+			if err := accountStore.Close(); err != nil {
+				slog.Error("close user database", "error", err)
+			}
+		}()
 	}
 	node, err := libp2padapter.New(secrets.HostSeed)
 	if err != nil {

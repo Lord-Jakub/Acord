@@ -1,0 +1,26 @@
+title: User Identity Library
+tags: Acord Code Module Identity Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented v1 derivation and proof operations. Platform secure key-vault storage is not implemented.
+
+!! Source
+`internal/useridentity` in module `github.com/Lord-Jakub/Acord`.
+
+!! Responsibility
+Implements client-held Ed25519 identity generation/recovery, canonical user IDs, validation of signed server challenges, deterministic CBOR proof construction and proof verification. It remains separate from `internal/identity`, which represents the server root key and server IDs.
+
+!! Important entry points
+`New`, `Restore`, `Identity.Destroy`, `UserID`, `ValidateUserID`, `VerifyServerChallenge`, `SignRegistration`, `SignLogin`, `VerifyRegistrationProof`, `VerifyLoginProof`, `ValidateProfile`.
+
+!! Dependencies and invariants
+Uses the existing BIP-39, HKDF-SHA-256, Ed25519 and canonical CBOR libraries. The private key is unexported and never serialized; callers must verify the intended server ID before signatures, and Go memory clearing is best effort.
+
+!! Tests and contracts
+`internal/useridentity/identity_test.go` verifies `docs/protocols/test-vectors/user-identity-v1.json`. Canonical behavior is in `docs/protocols/user-identity-v1.md`.
+
+!! Related
+- [[User Identity Profile]]
+- [[User Account Service]]
+- [[ADR-004 User Identity and Account Model]]

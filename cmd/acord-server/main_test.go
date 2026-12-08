@@ -96,7 +96,11 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 	healthAddr := probe.Addr().String()
 	_ = probe.Close()
 	configPath := filepath.Join(dir, "server.json")
-	cfg := map[string]any{"config_version": 1, "identity": map[string]any{"keystore_path": keyPath}, "network": map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}}, "health": map[string]any{"listen_address": healthAddr}}
+	databasePath := filepath.Join(dir, "private", "accounts.sqlite")
+	cfg := map[string]any{"config_version": 2, "identity": map[string]any{"keystore_path": keyPath},
+		"storage": map[string]any{"database_path": databasePath}, "registration": map[string]any{"mode": "open"},
+		"network": map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}},
+		"health":  map[string]any{"listen_address": healthAddr}}
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +157,9 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), "server_id") || !strings.Contains(output.String(), "peer_id") {
 		t.Fatalf("startup identity log missing: %s", output.String())
+	}
+	if info, err := os.Stat(databasePath); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("user database file mode/stat = %v, %v", info, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

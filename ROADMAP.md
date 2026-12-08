@@ -1,6 +1,6 @@
 # Acord Development Roadmap
 
-**Status:** Milestones 0–1 complete; Milestone 2 is the next implementation phase
+**Status:** Milestones 0–1 complete; Milestone 2 identity/storage core implemented; Milestone 3 client/API work follows its protocol specifications
 **Principle:** Build the core network, base protocols, user identity and a usable client prototype first; then harden reliability, operations and platform support.
 
 This order prioritizes an end-to-end single-server user journey followed by a small, working two-server journey. It avoids building the entire decentralized ecosystem before there is a usable prototype. Each phase should end with a working, testable increment.
@@ -46,11 +46,11 @@ Not included yet: production NAT traversal, public relays, Tor, I2P, DHT discove
 **Goal:** Add only the durable data and identity foundations needed for a usable prototype.
 
 Work:
-- Use the accepted SQLite prototype profile in ADR-005; define and implement its versioned migrations for the data needed by the prototype.
-- Define stable IDs, timestamp semantics, ownership and the minimum migration contract for local accounts and profiles; extend persistence for communities/messages with the Milestone 3 application slice.
+- [x] Use the accepted SQLite prototype profile in ADR-005 and implement its versioned account migration.
+- [x] Define stable IDs, timestamp semantics, ownership and the migration contract for local accounts and profiles; extend persistence for communities/messages with the Milestone 3 application slice.
 - [x] Specify user identity derivation, key ownership, proof of control, recovery and local account semantics in the accepted [identity v1 contract](docs/protocols/user-identity-v1.md); use its conformance vectors and do not invent cryptography.
 - [x] Specify the minimum SQLite schema, migration, transaction and backup contract in [user storage v1](docs/architecture/user-storage-sqlite-v1.md).
-- Implement local user identity creation/import, registration, authentication and profile lookup.
+- [x] Implement the in-process user identity creation/recovery, registration, authentication and profile lookup core; a remote client API remains a Milestone 3 protocol boundary.
 - Keep database-specific types behind storage adapters; defer generalized repository abstractions until a real use case needs them.
 
 Exit criteria:

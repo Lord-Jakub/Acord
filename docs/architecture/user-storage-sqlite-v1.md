@@ -8,6 +8,8 @@
 
 This document defines the first SQLite schema and storage behavior needed to implement local user registration, login lookup and profile updates. It is an adapter contract, not a network protocol. The domain/application layer owns identity validation, proof verification and account rules; the SQLite adapter owns durable records, constraints, migration and transaction behavior.
 
+The Go implementation is `internal/adapters/storage/sqlite`, which uses the CGo-free `modernc.org/sqlite` `database/sql` driver. Versioned migration SQL is embedded from `internal/adapters/storage/sqlite/migrations/`; the adapter exports `Open`, `Close` and the `useraccount.Store` operations. The driver is BSD-3-Clause; it packages the public-domain SQLite engine plus additional third-party code and dependencies, which remain subject to their own notices.
+
 The initial deployment has one Acord server process using one server-owned database file. Milestone 2 does not persist communities, messages, sessions, challenges, private keys, recovery phrases, passwords or avatar bytes. Registration/login challenge state is bounded and process-local as specified in the identity protocol; a process restart invalidates outstanding challenges.
 
 ## 2. Schema version 1
@@ -54,7 +56,7 @@ CREATE TABLE users (
 
 The adapter MUST additionally apply the canonical ID, UTF-8, display-name control-character and bio control-character validations from the identity protocol before writes. SQLite constraints are defense in depth and do not replace domain validation. `home_server_id` is not repeated in each row: the service supplies this server's configured identity when constructing account/profile results. Avatar bytes and upload metadata are outside this schema; `avatar_ref` is nullable and MUST remain null until the separately specified upload binding is implemented.
 
-`user_id` is the primary key. `root_public_key` and `username` are independently unique. The username constraint is binary and case-sensitive, but the protocol's lowercase-only syntax means case variants are invalid at the application boundary. Timestamps are non-negative UTC Unix seconds; the adapter rejects negative values. `registered_at` never changes. `profile_updated_at` is set at registration and advanced on a successful profile mutation.
+`user_id` is the primary key. `root_public_key` and `username` are independently unique. The username constraint is binary and case-sensitive, but the protocol's lowercase-only syntax means case variants are invalid at the application boundary. Timestamps are non-negative UTC Unix seconds; the adapter rejects negative values. `registered_at` never changes. `profile_updated_at` is set at registration and on a successful profile mutation becomes `max(current_utc_unix_seconds, previous_value + 1)`, so it advances monotonically despite second-level timestamp precision.
 
 ## 3. Migration behavior
 
@@ -84,7 +86,7 @@ Registration uses one database transaction. It inserts the account and all v1 pr
 
 Profile update uses one transaction or one atomic SQL update. It first validates the complete proposed profile, then changes all supplied fields and `profile_updated_at` together. A username conflict or any other failure leaves every stored profile field unchanged. Omitted fields retain their existing value; an explicit null clears an optional field. Empty display name is invalid; empty bio is permitted and distinct from null.
 
-Challenge consumption is process-local and atomic as specified by the identity protocol. The active challenge store is capped at 10,000 entries per process and at five active challenges per `(purpose, user_id)` pair. Expired challenges are removed before checking either limit; if a limit is still reached, a new challenge request fails with `resource_limit` and no existing unexpired challenge is evicted. On successful proof validation, the challenge is consumed before attempting durable account mutation. If the SQLite transaction fails, the challenge remains consumed; clients request a fresh challenge. No challenge or session secret is written to SQLite.
+Challenge consumption is process-local and atomic as specified by the identity protocol. The active challenge store is capped at 10,000 entries per process and at five active challenges per `(purpose, user_id)` pair. Expired challenges are removed before checking either limit; if a limit is still reached, a new challenge request fails with `resource_limit` and no existing unexpired challenge is evicted. A known, unexpired challenge is consumed before purpose/signature validation and durable mutation, so invalid proofs and failed writes also require a fresh challenge. No challenge or session secret is written to SQLite.
 
 ## 5. SQLite operating profile and data safety
 
@@ -92,7 +94,7 @@ The adapter uses SQLite WAL mode with `synchronous=FULL` and a finite busy timeo
 
 The database contains public identity keys and profile data, not private keys. It is not encrypted by this contract. The database file and its containing directory MUST be owned by the server account and inaccessible to other local users where the platform supports permission controls. On Unix-like targets, the intended modes are `0600` for database/WAL/SHM files and `0700` for the containing directory. Permission failures MUST be reported; they MUST NOT be silently ignored. Operators must protect backups to the same standard.
 
-Backups MUST use SQLite's online backup API or a quiesced, SQLite-consistent snapshot that includes required WAL state. Copying only the live main database file while writes are active is unsupported. Restore is performed with the server stopped; the application runs migrations and integrity checks before serving requests.
+The adapter's `Backup(ctx, destination)` operation uses SQLite `VACUUM INTO` to create a consistent live snapshot, writes it to a private same-directory temporary file, syncs it, and publishes it without replacing an existing destination. Only the published destination is a valid backup; an abrupt process or machine failure may leave a hidden temporary file that operators may remove while the server is stopped. Restore is performed with the server stopped by opening the restored file through the normal migration/schema-validation path. Copying only the live main database file while writes are active is unsupported. See SQLite's [`VACUUM INTO` contract](https://www.sqlite.org/lang_vacuum.html) and [online backup guidance](https://sqlite.org/backup.html).
 
 ## 6. Required tests
 
@@ -105,6 +107,6 @@ The storage adapter must have integration tests using disposable local database 
 - Username syntax and profile byte-length/control-character boundaries.
 - Atomic profile update, optional-field clearing, and unchanged data after uniqueness or transaction failure.
 - Disabled account persistence and lookup behavior.
-- SQLite busy timeout/error mapping and WAL-consistent backup/restore.
+- SQLite busy timeout/error mapping and backup/restore using the adapter operation.
 
 Identity challenge and signature cases are covered by the conformance requirements in [user-identity-v1.md](../protocols/user-identity-v1.md); they are not storage-only tests.

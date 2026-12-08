@@ -1,4 +1,4 @@
-// Package config loads and validates the v1 server configuration contract.
+// Package config loads and validates the v1/v2 server configuration contracts.
 package config
 
 import (
@@ -19,12 +19,18 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 )
 
-// Config is the validated v1 operator configuration.
+// Config is a validated operator configuration.
 type Config struct {
 	ConfigVersion int `json:"config_version"`
 	Identity      struct {
 		KeystorePath string `json:"keystore_path"`
 	} `json:"identity"`
+	Storage struct {
+		DatabasePath string `json:"database_path"`
+	} `json:"storage"`
+	Registration struct {
+		Mode string `json:"mode"`
+	} `json:"registration"`
 	Network struct {
 		ListenMultiaddrs []string `json:"listen_multiaddrs"`
 		BootstrapPeers   []string `json:"bootstrap_peers"`
@@ -50,7 +56,7 @@ type PinnedPeer struct {
 	PeerID   string `json:"peer_id"`
 }
 
-// Load reads, strictly decodes, validates and resolves paths in a v1 config.
+// Load reads, strictly decodes, validates and resolves paths in a supported config.
 func Load(path string) (Config, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -90,6 +96,9 @@ func Load(path string) (Config, error) {
 		return filepath.Clean(p)
 	}
 	c.Identity.KeystorePath = resolve(c.Identity.KeystorePath)
+	if c.ConfigVersion == 2 {
+		c.Storage.DatabasePath = resolve(c.Storage.DatabasePath)
+	}
 	if c.Network.PeerStatePath == "" {
 		c.Network.PeerStatePath = c.Identity.KeystorePath + ".peers.json"
 	} else {
@@ -100,11 +109,26 @@ func Load(path string) (Config, error) {
 
 // Validate applies v1 defaults and checks all configured values.
 func (c *Config) Validate() error {
-	if c.ConfigVersion != 1 {
-		return errors.New("config_version must equal 1")
+	if c.ConfigVersion != 1 && c.ConfigVersion != 2 {
+		return errors.New("config_version must equal 1 or 2")
 	}
 	if strings.TrimSpace(c.Identity.KeystorePath) == "" {
 		return errors.New("identity.keystore_path is required")
+	}
+	if c.ConfigVersion == 1 {
+		if c.Storage.DatabasePath != "" || c.Registration.Mode != "" {
+			return errors.New("storage and registration fields require config_version 2")
+		}
+	} else {
+		if strings.TrimSpace(c.Storage.DatabasePath) == "" {
+			return errors.New("storage.database_path is required for config_version 2")
+		}
+		if c.Registration.Mode == "" {
+			c.Registration.Mode = "open"
+		}
+		if c.Registration.Mode != "open" && c.Registration.Mode != "closed" {
+			return errors.New("registration.mode must be open or closed")
+		}
 	}
 	if c.Network.ListenMultiaddrs == nil {
 		c.Network.ListenMultiaddrs = []string{"/ip4/127.0.0.1/tcp/0"}

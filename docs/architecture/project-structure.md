@@ -1,9 +1,9 @@
 # Proposed Repository and Project Structure
 
-**Status:** Initial Go foundation created; remaining layout is a target to evolve into
+**Status:** Go server/network foundation plus Milestone 2 identity and SQLite adapters implemented; the rest is a target to evolve into
 **Goal:** Keep the first implementation modular without turning it into a distributed microservice system.
 
-The tree below is a target structure to evolve into. It is not a claim that source code already exists. The exact module path, client framework and database adapter should be settled by ADRs before they become implementation constraints.
+The tree below combines implemented packages with planned boundaries. Go/libp2p and SQLite are selected in ADR-001/ADR-005; the client framework remains open.
 
 ```text
 acord/
@@ -44,8 +44,7 @@ acord/
 │   │   └── notification/
 │   └── adapters/
 │       ├── storage/
-│       │   ├── sqlite/            # if selected
-│       │   └── postgres/          # if selected
+│       │   └── sqlite/            # implemented user-account schema v1
 │       ├── network/
 │       │   └── libp2p/            # selected; introduce with Milestone 1 prototype
 │       ├── transport/             # client-facing HTTP/WebSocket/etc.
@@ -113,4 +112,4 @@ The concept prefers sharing application logic between web and desktop clients, b
 
 ## Initial implementation subset
 
-Do not create all directories and packages immediately. Create them as the roadmap reaches them. The initial server should contain only the server process, configuration/logging/lifecycle, minimal networking adapter, storage adapter, identity primitives after specification, and tests required by the current milestone.
+Do not create all directories and packages immediately. Create them as the roadmap reaches them. The current server contains process/configuration/lifecycle, libp2p handshake, peer-state storage, server identity, user identity/account service, SQLite user storage and focused tests. Add future packages only as their roadmap work begins.

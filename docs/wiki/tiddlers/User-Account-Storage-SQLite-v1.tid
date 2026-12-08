@@ -3,13 +3,16 @@ tags: Acord Storage Identity
 type: text/vnd.tiddlywiki
 
 !! Status
-Accepted Milestone 2 adapter contract; implementation not started. Canonical schema, migration and transaction behavior: `docs/architecture/user-storage-sqlite-v1.md`.
+Implemented for schema v1. Canonical schema, migration and transaction behavior: `docs/architecture/user-storage-sqlite-v1.md`.
 
 !! Responsibility
-Defines the initial SQLite schema and durable account/profile operations. It does not own identity validation, proof verification, network routes, sessions or private keys.
+`internal/adapters/storage/sqlite` embeds versioned SQL migrations and implements `useraccount.Store`. `Open` creates/validates a private database, migrates it, and applies WAL/full-sync/foreign-key/busy-timeout settings. `Backup` produces a consistent SQLite snapshot through `VACUUM INTO`, syncs it and publishes without overwriting. It does not own identity validation, proof verification, routes, sessions or private keys.
 
 !! Data and invariants
-One Acord process owns one local SQLite file. The database stores user ID, public key and local profile only; identity challenges remain bounded process-local state. Registration and profile updates are atomic. Schema v1 uses ordered transactional migrations, WAL and SQLite-consistent backups.
+One Acord process owns one local SQLite file. The database stores user ID, public key and local profile only; identity challenges remain bounded process-local state. Registration and profile updates are atomic. Schema v1 uses ordered transactional migrations and monotonic profile timestamps. SQLite is not encrypted at rest; file and directory permissions are owner-only on Unix.
+
+!! Tests
+`internal/adapters/storage/sqlite/store_test.go` covers migration, WAL settings, restart persistence, uniqueness, atomic profile updates, backup/restore, account status, locking and unknown versions.
 
 !! Related
 - [[User Identity Profile]]

@@ -3,15 +3,20 @@ tags: Acord Protocols Identity Security
 type: text/vnd.tiddlywiki
 
 !! Status
-Accepted Milestone 2 identity core v1. Implementation not started. Canonical spec: `docs/protocols/user-identity-v1.md`; vectors: `docs/protocols/test-vectors/user-identity-v1.json`.
+Implemented identity/proof library and local account service; remote client transport is not implemented. Canonical spec: `docs/protocols/user-identity-v1.md`; vectors: `docs/protocols/test-vectors/user-identity-v1.json`.
 
 !! Responsibility
-Defines client-held key generation/recovery, stable public user IDs, server-local accounts, mutable delivery handles, signed registration/login proof and profile fields. It does not define HTTP/WebSocket routes, sessions or avatar upload framing; those are required before the remote client API is implemented.
+`internal/useridentity` implements key generation/recovery, stable IDs, challenge validation and exact signed proof CBOR. `internal/useraccount` orchestrates registration/login/profile operations. Neither package defines HTTP/WebSocket routes, sessions, key-vault persistence or avatar transfer; transport and local key storage need their own contracts.
 
 !! Invariants
 The user's private key and recovery phrase never reach the server. Username/home-server changes do not change `user_id`. V1 shares one root key across devices and has no per-device revocation or root-key succession.
 
+!! Tests
+`internal/useridentity/identity_test.go` verifies the published vector bytes/signatures; `internal/useraccount/service_test.go` covers registration, login, replay, expiry, closed policy, disabled accounts and restart persistence.
+
 !! Related
 - [[ADR-004 User Identity and Account Model]]
 - [[Server Identity and Handshake Design]]
+- [[User Account Service]]
+- [[User Account Storage on SQLite v1]]
 - [[Implementation Roadmap]]

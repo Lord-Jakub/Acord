@@ -3,13 +3,13 @@ tags: Acord Code Module Operations Configuration
 type: text/vnd.tiddlywiki
 
 !! Status
-Implemented for process and config v1; startup/readiness, signal shutdown and passphrase-file behavior are covered by integration tests.
+Implemented for config v1/v2 and server startup. Config v2 initializes and locks SQLite user storage before readiness; startup/shutdown integration tests cover it.
 
 !! Source
 `internal/config` and `cmd/acord-server`.
 
 !! Responsibility
-Loads the strict UTF-8 JSON v1 config, rejects duplicate/unknown fields and invalid transport addresses, resolves config paths, applies documented defaults, and wires command lifecycle, structured logs, loopback health API and shutdown.
+Loads strict UTF-8 JSON configs, rejects duplicate/unknown fields and invalid transport addresses, resolves paths and applies defaults. Config v1 preserves the Milestone 1 behavior; config v2 adds a private SQLite database and open/closed registration mode.
 
 !! Important entry points
 `config.Load`, `config.Config.Validate`, commands `identity init`, `identity restore`, and `run`.
@@ -21,3 +21,4 @@ Loads the strict UTF-8 JSON v1 config, rejects duplicate/unknown fields and inva
 - [[Server Command Scaffold]]
 - [[Server Health API]]
 - [[Server Network Adapter]]
+- [[User Account Storage on SQLite v1]]

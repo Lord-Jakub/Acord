@@ -11,6 +11,7 @@ Milestone 2 needs durable storage for local user identities and profiles. The ac
 ## Decision
 
 - Use SQLite as the initial server database for the Acord prototype.
+- Use `modernc.org/sqlite` v1.64.0 as the Go `database/sql` driver. Its [upstream project](https://github.com/modernc-org/sqlite) documents a CGo-free driver; this avoids requiring CGO for the exercised Linux prototype and leaves future cross-compilation options open. Its dependency graph is larger than a thin CGO binding, so keep it isolated inside the SQLite adapter and review its transitive licenses and security updates. The driver is BSD-3-Clause and includes SQLite (public domain) plus third-party components with their own notices.
 - Store the database as a server-owned local file. The initial deployment profile is one Acord server process using one database file.
 - Use versioned, deterministic migrations. Keep SQL driver details behind storage adapters and keep database-specific types out of domain and protocol packages.
 - Do not add a remote database service or database portability layer until a concrete deployment requirement justifies it.

@@ -2,6 +2,8 @@
 
 - **Version:** 1
 - **Status:** Accepted Milestone 2 identity profile
+- **Implementation:** In-process identity, proof and account-service core is implemented; client/server transport and local key-vault persistence are not.
+- **Implemented subset limitation:** Avatar digests are part of the proof format, but the current local service rejects avatar uploads until a separately specified image-transfer adapter can verify and store the bytes.
 - **Scope:** User key generation/recovery, stable user IDs, server-local accounts, proof of key control, login semantics and the initial profile model
 - **Transport binding:** Client-facing HTTP/WebSocket routes, session-token representation and avatar upload transport are specified separately before the Milestone 3 client implementation. This document fixes the identity and proof semantics those bindings MUST preserve.
 - **Related:** [server identity and handshake](server-identity-and-handshake-v1.md), [server keystore](../architecture/server-keystore-v1.md), [ADR-004](../decisions/ADR-004-user-identity-and-account-model.md)
@@ -112,7 +114,7 @@ Registration proceeds as follows:
 5. The client submits the challenge ID and signature to `CompleteRegistration`.
 6. The server recomputes the identity, verifies the proof, checks challenge freshness/unused status and username uniqueness, then atomically persists the user and local account. It consumes the challenge before reporting success.
 
-The username is not reserved when a challenge is issued. Two concurrent registrations may receive challenges for the same available name; at most one completion succeeds. Challenge consumption MUST be an atomic state transition so concurrent completions for one challenge cannot both proceed. Once a valid completion consumes a challenge, it stays consumed even if persistence fails; the client obtains a fresh challenge to retry. A consumed or expired challenge cannot create another account. If the client loses the success response, it authenticates with a new login challenge; registration retry MUST NOT create a duplicate account.
+The username is not reserved when a challenge is issued. Two concurrent registrations may receive challenges for the same available name; at most one completion succeeds. When a completion operation receives a known, unexpired challenge ID, the server MUST atomically consume that challenge before checking purpose or signature; exactly one concurrent completion may proceed, and an invalid proof also consumes the challenge. This limits proof guessing and replay. A consumed challenge cannot be retried; the client obtains a fresh challenge. If the client loses the success response, it authenticates with a new login challenge; registration retry MUST NOT create a duplicate account.
 
 ## 7. Proof of control and authentication
 
@@ -167,7 +169,7 @@ For either purpose, the signature is Ed25519 over:
 ASCII("Acord UserProof v1") || 0x00 || proof_payload_cbor
 ```
 
-The server MUST verify the signature using the supplied/stored public key and recompute `user_id`. A successful registration creates the account; a successful login establishes an authenticated principal for that account. The transport binding defines how that principal is represented as a session and how logout/revocation work. It MUST NOT introduce a password stored by the server.
+The server MUST verify the signature using the supplied/stored public key and recompute `user_id`. Invalid registration proofs return `proof_invalid`; invalid, unknown-user and disabled-account login completions return the same `authentication_failed` result. A successful registration creates the account; a successful login establishes an authenticated principal for that account. The transport binding defines how that principal is represented as a session and how logout/revocation work. It MUST NOT introduce a password stored by the server.
 
 For login, the server SHOULD return the same challenge shape for a syntactically valid public key whether or not its derived user ID is registered. Completion failures for unknown users and invalid signatures SHOULD use the same externally visible authentication error to reduce account enumeration.
 

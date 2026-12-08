@@ -1,0 +1,25 @@
+title: User Account Service
+tags: Acord Code Module Identity Registration
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented in-process core; no remote registration or login API is exposed.
+
+!! Source
+`internal/useraccount` in module `github.com/Lord-Jakub/Acord`.
+
+!! Responsibility
+Issues signed single-use server challenges, verifies identity proofs, creates and authenticates local accounts, returns principals and applies profile patches. It does not create bearer sessions, own HTTP/WebSocket transport or accept avatars.
+
+!! Entry points and dependencies
+`NewService`, `BeginRegistration`, `CompleteRegistration`, `BeginLogin`, `CompleteLogin`, `GetProfile`, `UpdateProfile`. Depends on `internal/useridentity` and the `Store` boundary implemented by [[User Account Storage on SQLite v1]].
+
+!! Security and state
+Stores only a copy of the server signing seed for challenge signatures and bounded process-local challenge state; `Close` clears the seed and invalidates challenges. Login errors for invalid, unknown and disabled accounts are generic. Challenges are consumed on completion attempts.
+
+!! Tests and limits
+`internal/useraccount/service_test.go`; the challenge store caps at 10,000 total and five per `(purpose, user_id)`. Registration rate limits belong to a future transport deployment profile.
+
+!! Related
+- [[User Identity Profile]]
+- [[User Account Storage on SQLite v1]]
