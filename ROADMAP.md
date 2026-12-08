@@ -1,6 +1,6 @@
 # Acord Development Roadmap
 
-**Status:** Milestones 0–1 complete; Milestone 2 identity/storage core implemented; Milestone 3 client/API work follows its protocol specifications
+**Status:** Milestones 0–1 complete; Milestone 2 backend identity/storage core implemented, with scope closure documented in [the completion review](docs/development/MILESTONE-2-COMPLETION-REVIEW.md); Milestone 3 client/API work follows its protocol specifications
 **Principle:** Build the core network, base protocols, user identity and a usable client prototype first; then harden reliability, operations and platform support.
 
 This order prioritizes an end-to-end single-server user journey followed by a small, working two-server journey. It avoids building the entire decentralized ecosystem before there is a usable prototype. Each phase should end with a working, testable increment.
