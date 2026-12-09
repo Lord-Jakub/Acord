@@ -1,6 +1,6 @@
 # Acord Client/Server API v1
 
-- **Status:** Proposed normative contract for Milestone 3
+- **Status:** Implemented v1 contract
 - **Version:** 1 (`/api/v1`)
 - **Related:** [user identity v1](user-identity-v1.md), [community and messaging v1](community-messaging-v1.md), [avatar API v1](avatar-api-v1.md), [server/API deployment v1](../architecture/server-client-api-v1.md)
 
@@ -16,7 +16,7 @@ Clients MUST NOT automatically retry mutations except when reusing their origina
 
 ## 2. CORS, browser and limits
 
-Because credentials are explicit bearer headers and no cookies are used, servers MAY return `Access-Control-Allow-Origin: *`; they MUST NOT enable credentialed CORS. Allow methods `GET, POST, PATCH, DELETE, OPTIONS`; request headers `Authorization, Content-Type, Idempotency-Key, If-None-Match`; expose `ETag, Retry-After, X-Request-ID`. CORS is not authentication. WebSocket origins are checked against configured `web.allowed_origins`; default `*` is permitted only with first-frame ticket authentication and no cookies. Operators may restrict it. Static web hosts never proxy API data.
+Because credentials are explicit bearer headers and no cookies are used, servers MAY return `Access-Control-Allow-Origin: *`; they MUST NOT enable credentialed CORS. Allow methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; request headers `Authorization, Content-Type, Idempotency-Key, If-None-Match`; expose `ETag, Retry-After, X-Request-ID`. CORS is not authentication. WebSocket origins are checked against configured `web.allowed_origins`; default `*` is permitted only with first-frame ticket authentication and no cookies. Operators may restrict it. Static web hosts never proxy API data.
 
 Header cap is 16 KiB. JSON/body cap is 2 MiB, except WebSocket message/event limits defined below. History `limit` defaults to 50, range 1–100. Invalid query combinations are 400. Servers rate-limit by source address before authentication and by account after authentication; defaults: registration challenge 5/minute/source, login challenge 20/minute/source, authenticated writes 60/minute/account, avatar upload 10/hour/account. Return 429 and `Retry-After`; limits may be lowered by server configuration. Logs MUST omit bearer tokens, challenge signatures, profile bio, avatar bytes and message bodies.
 

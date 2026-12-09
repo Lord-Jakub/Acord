@@ -2,4 +2,4 @@ title: Milestone 3 Status
 tags: Acord Development Status
 type: text/vnd.tiddlywiki
 
-Milestone 3 implementation is in progress. The server API/storage, encrypted client vault/cache crypto, Go WASM identity module, shared client UI, static web build and Wails Linux shell are implemented. Avatar transfer, profile editing, owner claim, bounded cache eviction and end-to-end journey verification are open. Canonical status and next work: [[Development Status]], [[Milestone 3 Plan]]; design and protocols: [[Milestone 3 System Design]], [[Client Server API v1]], [[Client Local Storage v1]].
+Milestone 3 implementation is complete for the single-server vertical slice. API/storage tests and a headless Chromium journey cover two users, avatar lifecycle, server restart/relogin, persistent history and offline cached reading. The Wails Linux shell compiles; its interactive journey remains to be verified. Canonical status and next work: [[Development Status]], [[Milestone 3 Plan]]; design and protocols: [[Milestone 3 System Design]], [[Client Server API v1]], [[Avatar API v1]], [[Client Local Storage v1]].

@@ -41,8 +41,16 @@ func TestRegistrationLoginReplayAndRestart(t *testing.T) {
 	intent := useridentity.RegistrationIntent{RootPublicKey: user.PublicKey(), Username: "alice", DisplayName: &display, Bio: &bio}
 	avatar := [32]byte{1}
 	intent.AvatarDigest = &avatar
-	if _, err := service.BeginRegistration(ctx, intent); !errors.Is(err, useraccount.ErrAvatarUnavailable) {
-		t.Fatalf("avatar transfer should be deferred: %v", err)
+	avatarChallenge, err := service.BeginRegistration(ctx, intent)
+	if err != nil {
+		t.Fatalf("begin registration with avatar digest: %v", err)
+	}
+	avatarProof, err := user.SignRegistration(avatarChallenge, intent, avatarChallenge.ServerID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CompleteRegistrationWithAvatar(ctx, avatarChallenge.ChallengeID, avatarProof, []byte("different bytes")); !errors.Is(err, useraccount.ErrAvatarInvalid) {
+		t.Fatalf("avatar digest mismatch error = %v", err)
 	}
 	intent.AvatarDigest = nil
 	challenge, err := service.BeginRegistration(ctx, intent)

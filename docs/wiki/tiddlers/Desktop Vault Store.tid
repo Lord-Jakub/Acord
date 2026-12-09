@@ -1,0 +1,5 @@
+title: Desktop Vault Store
+tags: Acord Code Module Client Storage
+type: text/vnd.tiddlywiki
+
+`client/desktop/vault.go` exposes a minimal Wails service for reading and writing the already-encrypted client identity vault. It stores one vault per server identity under the user's private config directory, uses 0700 directory and 0600 file permissions, rejects symlink/non-regular paths, and writes via synced atomic replacement through `internal/securefile`. It never receives plaintext keys or passphrases. The shared frontend calls this service in the desktop app and uses origin-scoped IndexedDB in a browser. Canonical behavior: [[Client Local Storage v1]], [[ADR 006 Go Desktop and Self-Hostable Web Client]]. Tests: `go test ./client/desktop`. Status: implemented for the documented Linux desktop profile.

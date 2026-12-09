@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,10 +43,14 @@ var (
 type Accounts interface {
 	BeginRegistration(context.Context, useridentity.RegistrationIntent) (useridentity.UserChallenge, error)
 	CompleteRegistration(context.Context, [16]byte, []byte) (useraccount.Account, error)
+	CompleteRegistrationWithAvatar(context.Context, [16]byte, []byte, []byte) (useraccount.Account, error)
 	BeginLogin(context.Context, []byte) (useridentity.UserChallenge, error)
 	CompleteLogin(context.Context, [16]byte, []byte) (useraccount.Principal, error)
 	GetProfile(context.Context, string) (useraccount.Account, error)
 	UpdateProfile(context.Context, useraccount.Principal, useraccount.ProfilePatch) error
+	ReplaceAvatar(context.Context, useraccount.Principal, []byte, string) (useraccount.Avatar, error)
+	DeleteAvatar(context.Context, useraccount.Principal) error
+	GetAvatar(context.Context, string) (useraccount.Avatar, error)
 }
 
 type Communities interface {
@@ -106,7 +111,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/session", a.requireAuth(a.logout))
 	mux.HandleFunc("GET /api/v1/me", a.requireAuth(a.getMe))
 	mux.HandleFunc("PATCH /api/v1/me", a.requireAuth(a.patchMe))
+	mux.HandleFunc("PUT /api/v1/me/avatar", a.requireAuth(a.putAvatar))
+	mux.HandleFunc("DELETE /api/v1/me/avatar", a.requireAuth(a.deleteAvatar))
 	mux.HandleFunc("GET /api/v1/users/{user_id}", a.getUser)
+	mux.HandleFunc("GET /api/v1/avatars/{avatar_ref}", a.getAvatar)
 	mux.HandleFunc("GET /api/v1/community", a.requireAuth(a.getCommunity))
 	mux.HandleFunc("GET /api/v1/channels", a.requireAuth(a.getChannels))
 	mux.HandleFunc("POST /api/v1/channels", a.requireAuth(a.createChannel))
@@ -242,19 +250,95 @@ func (a *API) registrationComplete(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 400, "malformed_request", "Invalid signature", nil)
 		return
 	}
+	var avatarBytes []byte
 	if req.AvatarBytes != nil {
-		a.fail(w, r, 415, "unsupported_media_type", "Avatar uploads are not available yet", nil)
-		return
+		if len(*req.AvatarBytes) > (1<<20)*4/3+8 {
+			a.fail(w, r, 413, "payload_too_large", "Avatar exceeds the upload limit", nil)
+			return
+		}
+		avatarBytes, err = base64.RawURLEncoding.DecodeString(*req.AvatarBytes)
+		if err != nil || len(avatarBytes) == 0 {
+			a.fail(w, r, 400, "malformed_request", "Invalid avatar bytes", nil)
+			return
+		}
+		if len(avatarBytes) > 1<<20 {
+			a.fail(w, r, 413, "payload_too_large", "Avatar exceeds the upload limit", nil)
+			return
+		}
 	}
 	var id [16]byte
 	copy(id[:], challenge)
-	account, err := a.opts.Accounts.CompleteRegistration(r.Context(), id, signature)
+	account, err := a.opts.Accounts.CompleteRegistrationWithAvatar(r.Context(), id, signature, avatarBytes)
 	if err != nil {
 		a.writeDomainError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(profileJSON(account))
+}
+
+func (a *API) putAvatar(w http.ResponseWriter, r *http.Request) {
+	if !a.allowWindow(w, r, "avatar-upload", principalFrom(r).UserID, 10, time.Hour) {
+		return
+	}
+	mediaType := r.Header.Get("Content-Type")
+	if mediaType != "image/png" && mediaType != "image/jpeg" {
+		a.fail(w, r, 415, "unsupported_media_type", "Avatar must be PNG or JPEG", nil)
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			a.fail(w, r, 413, "payload_too_large", "Avatar exceeds the upload limit", nil)
+		} else {
+			a.fail(w, r, 400, "malformed_request", "Could not read avatar", nil)
+		}
+		return
+	}
+	value, err := a.opts.Accounts.ReplaceAvatar(r.Context(), principalFrom(r), data, mediaType)
+	if err != nil {
+		a.writeDomainError(w, r, err)
+		return
+	}
+	a.writeJSON(w, 200, avatarJSON(value))
+}
+
+func (a *API) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+	if err := a.opts.Accounts.DeleteAvatar(r.Context(), principalFrom(r)); err != nil {
+		a.writeDomainError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) getAvatar(w http.ResponseWriter, r *http.Request) {
+	if !validUUIDv4(r.PathValue("avatar_ref")) {
+		a.fail(w, r, 404, "not_found", "Resource not found", nil)
+		return
+	}
+	value, err := a.opts.Accounts.GetAvatar(r.Context(), r.PathValue("avatar_ref"))
+	if err != nil {
+		a.writeDomainError(w, r, err)
+		return
+	}
+	etag := `"` + hex.EncodeToString(value.Digest) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Content-Type", value.MediaType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(value.Bytes)))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(value.Bytes)
+}
+
+func avatarJSON(value useraccount.Avatar) map[string]any {
+	return map[string]any{"avatar_ref": value.Ref, "media_type": value.MediaType, "width": value.Width,
+		"height": value.Height, "etag": `"` + hex.EncodeToString(value.Digest) + `"`}
 }
 
 type loginChallengeRequest struct {
@@ -627,7 +711,7 @@ func (a *API) cors(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Add("Vary", "Origin")
 	}
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, If-None-Match")
 	w.Header().Set("Access-Control-Expose-Headers", "ETag, Retry-After, X-Request-ID")
 	return true
@@ -644,6 +728,18 @@ func (a *API) limit(w http.ResponseWriter, r *http.Request, action, key string, 
 		return true
 	}
 	w.Header().Set("Retry-After", "60")
+	a.fail(w, r, 429, "rate_limited", "Request rate limit exceeded", nil)
+	return false
+}
+func (a *API) allowWindow(w http.ResponseWriter, r *http.Request, action, key string, max int, window time.Duration) bool {
+	if a.limiter.allowWindow(action+"\x00"+key, max, window) {
+		return true
+	}
+	seconds := int(window.Seconds())
+	if seconds < 1 {
+		seconds = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	a.fail(w, r, 429, "rate_limited", "Request rate limit exceeded", nil)
 	return false
 }
@@ -680,6 +776,8 @@ func (a *API) writeDomainError(w http.ResponseWriter, r *http.Request, err error
 		a.fail(w, r, 409, "conflict", "Identity is already registered", nil)
 	case errors.Is(err, useraccount.ErrProofInvalid):
 		a.fail(w, r, 400, "proof_invalid", "Proof is invalid", nil)
+	case errors.Is(err, useraccount.ErrAvatarInvalid):
+		a.fail(w, r, 415, "unsupported_media_type", "Avatar image is invalid", nil)
 	case errors.Is(err, useraccount.ErrNotFound), errors.Is(err, community.ErrNotFound), errors.Is(err, messaging.ErrNotFound):
 		a.fail(w, r, 404, "not_found", "Resource not found", nil)
 	case errors.Is(err, community.ErrForbidden), errors.Is(err, errForbidden):
@@ -869,17 +967,29 @@ type limiter struct {
 	now    func() time.Time
 }
 type limitEntry struct {
-	count  int
-	minute int64
+	count   int
+	resetAt int64
 }
 
 func newLimiter() *limiter { return &limiter{values: map[string]limitEntry{}, now: time.Now} }
 func (l *limiter) allow(key string, max int) bool {
-	now := l.now().Unix() / 60
+	return l.allowWindow(key, max, time.Minute)
+}
+func (l *limiter) allowWindow(key string, max int, window time.Duration) bool {
+	if window <= 0 {
+		return false
+	}
+	now := l.now().UnixNano()
+	windowNanos := int64(window)
+	if windowNanos <= 0 {
+		return false
+	}
+	windowStart := now - now%windowNanos
+	resetAt := windowStart + windowNanos
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for k, v := range l.values {
-		if v.minute < now-1 {
+		if v.resetAt <= now {
 			delete(l.values, k)
 		}
 	}
@@ -887,8 +997,8 @@ func (l *limiter) allow(key string, max int) bool {
 		return false
 	}
 	entry := l.values[key]
-	if entry.minute != now {
-		entry = limitEntry{minute: now}
+	if entry.resetAt != resetAt {
+		entry = limitEntry{resetAt: resetAt}
 	}
 	if entry.count >= max {
 		l.values[key] = entry

@@ -1,6 +1,6 @@
 # Community and Messaging v1
 
-- **Status:** Proposed normative Milestone 3 behavior
+- **Status:** Implemented v1 behavior
 - **Version:** 1
 - **Related:** [client/server API v1](client-server-api-v1.md), [SQLite community storage v1](../architecture/community-storage-sqlite-v1.md), [system design](../architecture/milestone-3-system-design.md)
 

@@ -3,10 +3,10 @@ tags: Acord Architecture Client Identity Storage
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed normative Milestone 3 storage contract; not implemented.
+Implemented for the documented Linux desktop and browser profiles.
 
 !! Responsibility
-Defines the passphrase-encrypted portable identity vault, local import/export/recovery, browser and desktop storage adapters, encrypted bounded offline-read cache and memory-only sessions.
+Defines the passphrase-encrypted portable identity vault, local import/export/recovery, browser IndexedDB and Linux desktop private-file adapters, encrypted bounded offline-read cache and memory-only sessions.
 
 !! Canonical source
 `docs/architecture/client-local-storage-v1.md`

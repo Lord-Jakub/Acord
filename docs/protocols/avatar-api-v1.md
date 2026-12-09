@@ -1,6 +1,6 @@
 # Avatar API v1
 
-- **Status:** Proposed normative Milestone 3 contract
+- **Status:** Implemented v1 contract
 - **Related:** [user identity v1](user-identity-v1.md), [client/server API v1](client-server-api-v1.md), [community SQLite storage v1](../architecture/community-storage-sqlite-v1.md)
 
 Avatars are optional public profile images stored by the home server. Accepted source formats are static PNG and JPEG only. SVG, GIF, animated formats, malformed images and unsupported formats are rejected. Client content-type and filename are untrusted and do not determine the decoder.

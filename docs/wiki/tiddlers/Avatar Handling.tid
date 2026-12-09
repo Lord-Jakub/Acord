@@ -1,0 +1,5 @@
+title: Avatar Handling
+tags: Acord Code Module Client API Profile
+type: text/vnd.tiddlywiki
+
+Avatar validation and normalization live in `internal/avatar`; server orchestration is in `internal/useraccount`, HTTP endpoints are in `internal/clientapi`, and transactional blobs/references are stored in SQLite `user_avatars`. Registration binds the SHA-256 digest of exact source bytes into identity v1 and commits the normalized avatar with account and membership. Replacement uses a fresh UUIDv4 reference and atomically removes the previous blob. Public retrieval serves normalized PNG/JPEG bytes with digest ETags and immutable caching. SVG, animation, malformed images and inputs beyond size/dimension/pixel ceilings are rejected. Canonical boundary: [[Avatar API v1]] and [[Client Server API v1]]. Tests: `go test ./internal/avatar ./internal/useraccount ./internal/adapters/storage/sqlite ./internal/clientapi`. Status: implemented for Milestone 3; metadata is stripped by decode/re-encode and JPEG EXIF orientation is applied.

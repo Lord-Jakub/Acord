@@ -1,6 +1,6 @@
 # Milestone 3 Plan — Usable Single-Server Client
 
-**Status:** Owner-approved product plan; implementation in progress. Wails v3.1.0 is pinned; the shared Svelte client and Go identity WebAssembly build are working on Linux. See [development status](STATUS.md) for implemented scope and remaining work.
+**Status:** Owner-approved product plan; implementation is complete for the single-server vertical slice. Wails v3.1.0 is pinned; the shared Svelte client and Go identity WebAssembly build are working on Linux. The browser journey is verified in headless Chromium; interactive Wails journey verification remains. See [development status](STATUS.md).
 **Goal:** Two people can create or recover a user identity, register/login to one Acord server, join its initial community, and exchange persistent channel messages through a usable client.
 
 **Visual direction:** The client UI should be strongly inspired by Discord's familiar navigation and conversation layout: a server/community rail, channel list, central message timeline and composer, with profile/member details where useful. Use Acord's own name, icons, colors and assets; do not copy Discord branding or artwork.
@@ -98,7 +98,7 @@ The feasibility spike should test Wails v3 local asset embedding, Linux WebView 
 
 ## 5. Canonical Milestone 3 contracts
 
-The following implementation-agnostic contracts are now written as proposed v1 specs. Review them as a set before implementation; changes to wire behavior require updating the canonical spec first.
+The following implementation-agnostic v1 contracts define the shipped behavior. Changes to wire behavior require updating the canonical spec first.
 
 1. [Client/server API v1](../protocols/client-server-api-v1.md): closed JSON schemas, routes, challenge/session lifecycle, CORS, WebSocket ticketing, errors, rate/size limits and compatibility.
 2. [Community and messaging v1](../protocols/community-messaging-v1.md): singleton community, membership/roles, channel constraints, permissions, ordering, idempotency, history, edit/delete and ephemeral event recovery.
@@ -114,10 +114,10 @@ Add shared fixtures and conformance tests as each contract is implemented. No ad
 1. Run a small Wails v3 feasibility spike on Linux; test native Go and WebAssembly identity-vector parity and the same frontend in desktop and web builds. Do not build the complete UI during this step.
 2. Record the Wails version pin, identity runtime choice and Linux packaging prerequisites in ADR-006 after the spike.
 3. Implement community/storage application rules and migration 2 with fixtures and transactional tests.
-4. Implement HTTP account/session/profile endpoints; validate identity vectors and security/error semantics.
-5. Implement avatar upload/normalization and WebSocket tickets/events.
-6. Build the shared Discord-inspired frontend and local vault/cache; package Linux desktop and static web artifacts.
-7. Verify two users on both clients, restart recovery, reconnect/history fill, offline cached reads, profile/avatar persistence, edit/delete permissions and invalid/unauthorized requests; update operator setup and status docs.
+4. Implement HTTP account/session/profile endpoints; validate identity vectors and security/error semantics. **Complete.**
+5. Implement avatar upload/normalization and WebSocket tickets/events. **Complete.**
+6. Build the shared Discord-inspired frontend and local vault/cache; package Linux desktop and static web artifacts. **Complete.**
+7. Verify the interactive two-user journey in both clients, including restart recovery, reconnect/history fill, offline cached reads and profile/avatar persistence. API/storage tests and the headless Chromium browser journey pass; Wails UI verification remains.
 
 ## 7. Recommended defaults
 

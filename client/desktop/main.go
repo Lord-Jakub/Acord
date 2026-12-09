@@ -17,6 +17,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Acord",
 		Description: "A federated community client",
+		Services:    []application.Service{application.NewService(&VaultService{})},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},

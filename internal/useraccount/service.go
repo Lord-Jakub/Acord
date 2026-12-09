@@ -1,15 +1,18 @@
 package useraccount
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"sync"
 	"time"
 
+	"github.com/Lord-Jakub/Acord/internal/avatar"
 	serveridentity "github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/useridentity"
 )
@@ -32,9 +35,9 @@ var (
 	ErrAuthenticationFailed = errors.New("authentication failed")
 	// ErrResourceLimit indicates that bounded in-memory challenge capacity is full.
 	ErrResourceLimit = errors.New("resource limit")
-	// ErrAvatarUnavailable indicates that profile image transfer is not yet
-	// supported by the transport-independent service implementation.
-	ErrAvatarUnavailable = errors.New("avatar upload unavailable")
+	// ErrAvatarInvalid indicates avatar bytes do not match the signed intent or
+	// violate avatar API v1 validation rules.
+	ErrAvatarInvalid = errors.New("avatar invalid")
 )
 
 const (
@@ -120,9 +123,6 @@ func (s *Service) BeginRegistration(ctx context.Context, intent useridentity.Reg
 	if !s.open {
 		return useridentity.UserChallenge{}, ErrRegistrationClosed
 	}
-	if intent.AvatarDigest != nil {
-		return useridentity.UserChallenge{}, ErrAvatarUnavailable
-	}
 	if err := useridentity.ValidateProfile(intent.Username, intent.DisplayName, intent.Bio); err != nil {
 		return useridentity.UserChallenge{}, err
 	}
@@ -160,6 +160,12 @@ func (s *Service) BeginLogin(ctx context.Context, rootPublicKey []byte) (useride
 // creates the account through Store. A failed storage write does not restore
 // the consumed challenge.
 func (s *Service) CompleteRegistration(ctx context.Context, challengeID [16]byte, signature []byte) (Account, error) {
+	return s.CompleteRegistrationWithAvatar(ctx, challengeID, signature, nil)
+}
+
+// CompleteRegistrationWithAvatar verifies the signed intent and atomically
+// stores the account, membership and optional normalized avatar.
+func (s *Service) CompleteRegistrationWithAvatar(ctx context.Context, challengeID [16]byte, signature, avatarBytes []byte) (Account, error) {
 	if err := ctx.Err(); err != nil {
 		return Account{}, err
 	}
@@ -176,6 +182,25 @@ func (s *Service) CompleteRegistration(ctx context.Context, challengeID [16]byte
 	if pending.challenge.Purpose != "register" || useridentity.VerifyRegistrationProof(pending.publicKey, pending.challenge, pending.intent, signature) != nil {
 		return Account{}, ErrProofInvalid
 	}
+	var image Avatar
+	if pending.intent.AvatarDigest == nil {
+		if len(avatarBytes) != 0 {
+			return Account{}, ErrAvatarInvalid
+		}
+	} else {
+		digest := sha256.Sum256(avatarBytes)
+		if len(avatarBytes) == 0 || !bytes.Equal(digest[:], pending.intent.AvatarDigest[:]) {
+			return Account{}, ErrAvatarInvalid
+		}
+		normalized, err := normalizeAvatar(avatarBytes, "")
+		if err != nil {
+			return Account{}, err
+		}
+		image, err = s.makeAvatar(normalized)
+		if err != nil {
+			return Account{}, err
+		}
+	}
 
 	now := s.now().UTC().Unix()
 	if now < 0 {
@@ -184,13 +209,119 @@ func (s *Service) CompleteRegistration(ctx context.Context, challengeID [16]byte
 	account := Account{UserID: pending.challenge.UserID, RootPublicKey: append([]byte(nil), pending.publicKey...),
 		HomeServerID: s.serverID, Username: pending.intent.Username, DisplayName: cloneString(pending.intent.DisplayName),
 		Bio: cloneString(pending.intent.Bio), RegisteredAt: now, ProfileUpdatedAt: now, Status: Active}
-	if err := s.store.Create(ctx, account); err != nil {
+	var err error
+	if pending.intent.AvatarDigest == nil {
+		err = s.store.Create(ctx, account)
+	} else if persistence, ok := s.store.(AvatarStore); ok {
+		account.AvatarRef = cloneString(&image.Ref)
+		err = persistence.CreateWithAvatar(ctx, account, image)
+	} else {
+		return Account{}, errors.New("avatar persistence is unavailable")
+	}
+	if err != nil {
 		if errors.Is(err, ErrAlreadyRegistered) || errors.Is(err, ErrUsernameUnavailable) {
 			return Account{}, err
 		}
 		return Account{}, fmt.Errorf("persist registered account: %w", err)
 	}
 	return cloneAccount(account), nil
+}
+
+// ReplaceAvatar validates and normalizes new public image bytes before an
+// atomic replacement. The previous image remains intact on any failure.
+func (s *Service) ReplaceAvatar(ctx context.Context, principal Principal, source []byte, mediaType string) (Avatar, error) {
+	if err := s.authenticatePrincipal(ctx, principal); err != nil {
+		return Avatar{}, err
+	}
+	normalized, err := normalizeAvatar(source, mediaType)
+	if err != nil {
+		return Avatar{}, err
+	}
+	image, err := s.makeAvatar(normalized)
+	if err != nil {
+		return Avatar{}, err
+	}
+	persistence, ok := s.store.(AvatarStore)
+	if !ok {
+		return Avatar{}, errors.New("avatar persistence is unavailable")
+	}
+	now := s.now().UTC().UnixMilli()
+	if now < 0 {
+		return Avatar{}, errors.New("server clock predates Unix epoch")
+	}
+	if err := persistence.ReplaceAvatar(ctx, principal.UserID, image, now); err != nil {
+		return Avatar{}, fmt.Errorf("persist avatar: %w", err)
+	}
+	return cloneAvatar(image), nil
+}
+
+// DeleteAvatar clears the profile reference and blob in one storage transaction.
+func (s *Service) DeleteAvatar(ctx context.Context, principal Principal) error {
+	if err := s.authenticatePrincipal(ctx, principal); err != nil {
+		return err
+	}
+	persistence, ok := s.store.(AvatarStore)
+	if !ok {
+		return errors.New("avatar persistence is unavailable")
+	}
+	now := s.now().UTC().UnixMilli()
+	if now < 0 {
+		return errors.New("server clock predates Unix epoch")
+	}
+	return persistence.DeleteAvatar(ctx, principal.UserID, now)
+}
+
+// GetAvatar returns normalized public image data by immutable reference.
+func (s *Service) GetAvatar(ctx context.Context, ref string) (Avatar, error) {
+	persistence, ok := s.store.(AvatarStore)
+	if !ok {
+		return Avatar{}, errors.New("avatar persistence is unavailable")
+	}
+	return persistence.GetAvatar(ctx, ref)
+}
+
+func (s *Service) authenticatePrincipal(ctx context.Context, principal Principal) error {
+	if principal.UserID == "" || principal.HomeServerID != s.serverID {
+		return ErrAuthenticationFailed
+	}
+	account, err := s.store.GetByUserID(ctx, principal.UserID)
+	if err != nil || account.Status != Active {
+		return ErrAuthenticationFailed
+	}
+	return nil
+}
+
+func (s *Service) makeAvatar(normalized avatar.Image) (Avatar, error) {
+	var id [16]byte
+	s.mu.Lock()
+	_, err := io.ReadFull(s.random, id[:])
+	s.mu.Unlock()
+	if err != nil {
+		return Avatar{}, fmt.Errorf("generate avatar reference: %w", err)
+	}
+	id[6] = id[6]&0x0f | 0x40
+	id[8] = id[8]&0x3f | 0x80
+	ref := fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:16])
+	digest := sha256.Sum256(normalized.Bytes)
+	return Avatar{Ref: ref, MediaType: normalized.MediaType, Width: normalized.Width, Height: normalized.Height,
+		Digest: append([]byte(nil), digest[:]...), Bytes: append([]byte(nil), normalized.Bytes...)}, nil
+}
+
+func cloneAvatar(value Avatar) Avatar {
+	value.Digest = append([]byte(nil), value.Digest...)
+	value.Bytes = append([]byte(nil), value.Bytes...)
+	return value
+}
+
+func normalizeAvatar(source []byte, mediaType string) (avatar.Image, error) {
+	value, err := avatar.Normalize(source, mediaType)
+	if errors.Is(err, avatar.ErrBusy) {
+		return avatar.Image{}, ErrResourceLimit
+	}
+	if err != nil {
+		return avatar.Image{}, fmt.Errorf("%w: %v", ErrAvatarInvalid, err)
+	}
+	return value, nil
 }
 
 // CompleteLogin verifies a proof and returns an in-process authenticated

@@ -1,6 +1,6 @@
 # Client Local Storage v1
 
-- **Status:** Proposed normative client storage contract for Milestone 3
+- **Status:** Implemented for the documented Linux desktop and browser profiles
 - **Related:** [user identity v1](../protocols/user-identity-v1.md), [server keystore v1](server-keystore-v1.md), [system design](milestone-3-system-design.md), [ADR-006](../decisions/ADR-006-go-desktop-and-web-client.md)
 
 The client owns the encrypted identity vault, local server bookmarks and a bounded encrypted read cache. Server profile/community/message state remains authoritative. Never persist bearer session tokens, challenge signatures, passphrases, plaintext recovery words or plaintext private key material.
@@ -22,7 +22,7 @@ Creation shows the recovery phrase once and requires confirmation of three rando
 
 ## 2. Browser and desktop storage
 
-Desktop stores identical vault bytes in a private file and uses SQLite or equivalent for cache. Browser stores vault bytes and encrypted cache in origin-scoped IndexedDB; origin changes do not migrate data. Browser users export/import the vault to move between origins. Browser cache deletion or private browsing may lose cached history. App settings may include server URLs/IDs and theme; these are not identity credentials. Local storage adapters MUST NOT request remote UI code or upload vault/cache.
+Desktop stores identical vault bytes in an owner-only file under the operating-system user configuration directory and uses origin-local IndexedDB for the encrypted cache. The file is written through a synced temporary file and atomic replacement, rejects symlink destinations, and is keyed by server identity. Browser stores vault bytes and encrypted cache in origin-scoped IndexedDB; origin changes do not migrate data. Browser users export/import the vault to move between origins. Browser cache deletion or private browsing may lose cached history. App settings may include server URLs/IDs and theme; these are not identity credentials. Local storage adapters MUST NOT request remote UI code or upload vault/cache.
 
 ## 3. Cache encryption and limits
 

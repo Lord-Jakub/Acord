@@ -2,4 +2,4 @@ title: Client API
 tags: Acord Code Module Client API
 type: text/vnd.tiddlywiki
 
-HTTP/JSON and WebSocket adapter in `internal/clientapi`. It composes account, community and message services and owns sessions, CORS, rate limits, request validation, and event tickets. It does not own domain rules or SQL. Canonical boundary: [[Client Server API v1]] and [[Server Client API Deployment v1]]. Tests: `go test ./internal/clientapi`. Status: registration/login, message APIs and live events implemented; avatar routes and some profile operations remain incomplete. See [[Milestone 3 Status]].
+HTTP/JSON and WebSocket adapter in `internal/clientapi`. It composes account, community and message services and owns sessions, CORS, rate limits, request validation, and event tickets. It does not own domain rules or SQL. Canonical boundary: [[Client Server API v1]] and [[Server Client API Deployment v1]]. Tests: `go test ./internal/clientapi`. Status: registration/login, profile, avatar, message APIs and live events implemented. Avatar bytes are normalized by `internal/avatar` and stored through the SQLite adapter. See [[Avatar Handling]] and [[Milestone 3 Status]].

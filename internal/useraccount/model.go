@@ -30,7 +30,6 @@ const (
 )
 
 // Profile contains the mutable user-editable fields supported by identity v1.
-// Avatar references are server-managed until their upload protocol is defined.
 type Profile struct {
 	Username    string
 	DisplayName *string
@@ -51,6 +50,28 @@ type ProfilePatch struct {
 	Username    *string
 	DisplayName NullableText
 	Bio         NullableText
+}
+
+// Avatar stores normalized, public image data. Digest is SHA-256 of Bytes.
+type Avatar struct {
+	Ref       string
+	MediaType string
+	Width     int
+	Height    int
+	Digest    []byte
+	Bytes     []byte
+}
+
+// AvatarStore provides transactional avatar persistence alongside accounts.
+type AvatarStore interface {
+	// CreateWithAvatar atomically creates the account, membership, and avatar.
+	CreateWithAvatar(context.Context, Account, Avatar) error
+	// ReplaceAvatar atomically replaces an account's current avatar.
+	ReplaceAvatar(context.Context, string, Avatar, int64) error
+	// DeleteAvatar clears an account's avatar reference and blob.
+	DeleteAvatar(context.Context, string, int64) error
+	// GetAvatar loads normalized avatar data by immutable public reference.
+	GetAvatar(context.Context, string) (Avatar, error)
 }
 
 // Principal represents proof of control accepted by the home server. It is an

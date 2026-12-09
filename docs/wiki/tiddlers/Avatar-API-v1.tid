@@ -3,7 +3,7 @@ tags: Acord Protocols Profile Media
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed normative Milestone 3 contract; not implemented.
+Implemented v1 contract.
 
 !! Responsibility
 Defines PNG/JPEG-only upload, raw and decoded image limits, metadata-stripping normalization, immutable avatar references, atomic replacement/deletion, ETags and public retrieval.

@@ -22,7 +22,17 @@ mkdir -p ./bin
 GOCACHE=/tmp/acord-go-cache go build -tags production -o ./bin/acord-client ./client/desktop
 ```
 
-The desktop shell embeds the built frontend. Its WebView currently uses IndexedDB for the encrypted vault and cache; export the encrypted vault from the profile controls to move it to another client origin or device. Save the recovery phrase separately as a recovery path.
+The desktop shell embeds the built frontend. The Linux desktop stores the encrypted vault in an owner-only file under the user configuration directory and keeps its bounded encrypted read cache in IndexedDB. Export the encrypted vault from the profile controls to move it to another client origin or device. Save the recovery phrase separately as a recovery path.
+
+## Run a local server with the desktop client
+
+Create a config v3 file and server keystore first. From the repository root, run:
+
+```sh
+./scripts/run-local-clients.sh /path/to/acord-v3.json --identity-passphrase-file /path/to/passphrase-file
+```
+
+The script builds the Svelte/WebAssembly frontend when dependencies are available, compiles both Go binaries into `bin/`, runs the server with logs in the current terminal, and opens the Wails client in its own window. If `client/desktop/frontend/node_modules` is missing, it runs `npm ci`. Pass `--identity-passphrase-file` only if you already use a private passphrase file; otherwise the server prompts in the terminal. The file follows the server process contract: owner-only permissions and exact passphrase bytes without a trailing newline. Closing the desktop window or pressing Ctrl-C stops the local session.
 
 ## Connect to a server
 
@@ -40,4 +50,4 @@ The command is idempotent for the current owner and refuses to replace an existi
 
 ## Current prototype limits
 
-Messages and profile text are server-authoritative and are not end-to-end encrypted. The local cache encrypts recent messages and is read-only while offline. Sessions are memory-only and a server restart requires signing in again. Avatar transfer, native desktop file storage, federation, direct messages, attachments and robust offline sending are not implemented in this milestone slice yet.
+Messages and profile text are server-authoritative and are not end-to-end encrypted. The local cache encrypts recent messages and is read-only while offline. Sessions are memory-only and a server restart requires signing in again. Federation, direct messages, attachments and robust offline sending are not implemented in this milestone slice.

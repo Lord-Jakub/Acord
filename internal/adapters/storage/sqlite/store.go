@@ -157,6 +157,122 @@ func (s *Store) Create(ctx context.Context, account useraccount.Account) error {
 	return nil
 }
 
+// CreateWithAvatar atomically stores a new account, its public normalized
+// avatar, and default-community membership.
+func (s *Store) CreateWithAvatar(ctx context.Context, account useraccount.Account, avatar useraccount.Avatar) error {
+	if account.Status == "" {
+		account.Status = useraccount.Active
+	}
+	if account.AvatarRef == nil || *account.AvatarRef != avatar.Ref {
+		return errors.New("account avatar reference does not match image")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return accountOperationError("create", err)
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO users
+		(user_id, root_public_key, username, display_name, bio, avatar_ref, registered_at, profile_updated_at, account_status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, account.UserID, account.RootPublicKey, account.Username,
+		nullableText(account.DisplayName), nullableText(account.Bio), avatar.Ref,
+		account.RegisteredAt, account.ProfileUpdatedAt, string(account.Status))
+	if err != nil {
+		return mapConstraint(err)
+	}
+	if err := insertAvatar(ctx, tx, account.UserID, avatar, unixSecondsToMillis(account.ProfileUpdatedAt)); err != nil {
+		return accountOperationError("create avatar", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO memberships (community_id, user_id, role, joined_at_ms)
+		SELECT community_id, ?, 'member', ? FROM communities WHERE singleton = 1`, account.UserID, unixSecondsToMillis(account.RegisteredAt)); err != nil {
+		return accountOperationError("join default community", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return mapConstraint(err)
+	}
+	return nil
+}
+
+// ReplaceAvatar atomically switches the profile to a fresh immutable reference
+// and replaces the account's sole stored avatar blob.
+func (s *Store) ReplaceAvatar(ctx context.Context, userID string, avatar useraccount.Avatar, updatedAt int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return accountOperationError("replace avatar", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO user_avatars
+		(user_id, avatar_ref, media_type, width, height, sha256, image_bytes, updated_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET avatar_ref=excluded.avatar_ref, media_type=excluded.media_type,
+		width=excluded.width, height=excluded.height, sha256=excluded.sha256,
+		image_bytes=excluded.image_bytes, updated_at_ms=excluded.updated_at_ms`,
+		userID, avatar.Ref, avatar.MediaType, avatar.Width, avatar.Height, avatar.Digest, avatar.Bytes, updatedAt); err != nil {
+		return mapConstraint(err)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE users SET avatar_ref=?, profile_updated_at=max(?, profile_updated_at + 1) WHERE user_id=? AND account_status='active'`, avatar.Ref, updatedAt/1000, userID)
+	if err != nil {
+		return accountOperationError("replace avatar", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return accountOperationError("replace avatar", err)
+	}
+	if rows == 0 {
+		return useraccount.ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return mapConstraint(err)
+	}
+	return nil
+}
+
+// DeleteAvatar clears the profile reference and blob in one transaction.
+func (s *Store) DeleteAvatar(ctx context.Context, userID string, updatedAt int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return accountOperationError("delete avatar", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE users SET avatar_ref=NULL, profile_updated_at=max(?, profile_updated_at + 1) WHERE user_id=? AND account_status='active'`, updatedAt/1000, userID)
+	if err != nil {
+		return accountOperationError("delete avatar", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return accountOperationError("delete avatar", err)
+	}
+	if rows == 0 {
+		return useraccount.ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_avatars WHERE user_id=?`, userID); err != nil {
+		return accountOperationError("delete avatar", err)
+	}
+	return tx.Commit()
+}
+
+// GetAvatar retrieves normalized image data by its public immutable reference.
+func (s *Store) GetAvatar(ctx context.Context, ref string) (useraccount.Avatar, error) {
+	var result useraccount.Avatar
+	err := s.db.QueryRowContext(ctx, `SELECT avatar_ref, media_type, width, height, sha256, image_bytes
+		FROM user_avatars WHERE avatar_ref=?`, ref).Scan(&result.Ref, &result.MediaType, &result.Width, &result.Height, &result.Digest, &result.Bytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return useraccount.Avatar{}, useraccount.ErrNotFound
+	}
+	if err != nil {
+		return useraccount.Avatar{}, accountOperationError("get avatar", err)
+	}
+	result.Digest = append([]byte(nil), result.Digest...)
+	result.Bytes = append([]byte(nil), result.Bytes...)
+	return result, nil
+}
+
+func insertAvatar(ctx context.Context, tx *sql.Tx, userID string, avatar useraccount.Avatar, updatedAt int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO user_avatars
+		(user_id, avatar_ref, media_type, width, height, sha256, image_bytes, updated_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, userID, avatar.Ref, avatar.MediaType, avatar.Width, avatar.Height, avatar.Digest, avatar.Bytes, updatedAt)
+	return err
+}
+
 // EnsureCommunity creates the server's one community and its default channel
 // if migration 2 has not provisioned them yet. Existing community metadata is
 // never overwritten by a config change.

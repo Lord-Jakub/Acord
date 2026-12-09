@@ -1,6 +1,6 @@
 # Server Client API Deployment v1
 
-- **Status:** Proposed operator/configuration contract for Milestone 3
+- **Status:** Implemented operator/configuration contract for the documented Linux profile
 - **Config:** version 3
 - **Related:** [server process v1](server-process-v1.md), [client/server API v1](../protocols/client-server-api-v1.md), [system design](milestone-3-system-design.md)
 

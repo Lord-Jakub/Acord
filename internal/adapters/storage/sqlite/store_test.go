@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -221,7 +222,8 @@ func TestConcurrentRegistrationsEnforceUsernameUniqueness(t *testing.T) {
 
 func TestCommunityMembershipAndMessageLifecycle(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "private", "accounts.sqlite"))
+	path := filepath.Join(t.TempDir(), "private", "accounts.sqlite")
+	store, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,6 +291,85 @@ func TestCommunityMembershipAndMessageLifecycle(t *testing.T) {
 	var rawBody sql.NullString
 	if err := store.db.QueryRowContext(ctx, `SELECT body FROM messages WHERE message_id = ?`, created.ID).Scan(&rawBody); err != nil || rawBody.Valid {
 		t.Fatalf("deleted message body remains stored: %q, err=%v", rawBody.String, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	page, err = store.ListMessages(ctx, channels[0].ID, 10, nil, nil)
+	if err != nil || len(page.Items) != 2 || page.Items[0].Body != nil || page.Items[0].ID != created.ID || page.Items[1].ID != secondMessage.ID {
+		t.Fatalf("messages after database restart = %#v, err=%v", page, err)
+	}
+}
+
+func TestAvatarStorageReplacementDeleteAndBackup(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "private", "accounts.sqlite")
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureCommunity(ctx, "Avatar Community"); err != nil {
+		t.Fatal(err)
+	}
+	account := testAccount("avatar_user", 88)
+	first := useraccount.Avatar{Ref: "10000000-0000-4000-8000-000000000001", MediaType: "image/png", Width: 1, Height: 1, Digest: make([]byte, 32), Bytes: []byte("normalized-png")}
+	account.AvatarRef = &first.Ref
+	if err := store.CreateWithAvatar(ctx, account, first); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetAvatar(ctx, first.Ref); err != nil || string(got.Bytes) != string(first.Bytes) {
+		t.Fatalf("stored avatar = %#v, %v", got, err)
+	}
+	backupPath := filepath.Join(t.TempDir(), "backup", "accounts.sqlite")
+	if err := os.MkdirAll(filepath.Dir(backupPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Backup(ctx, backupPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := Open(ctx, backupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := backup.GetAvatar(ctx, first.Ref); err != nil || string(got.Bytes) != string(first.Bytes) {
+		t.Fatalf("backed-up avatar = %#v, %v", got, err)
+	}
+	if err := backup.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	second := useraccount.Avatar{Ref: "20000000-0000-4000-8000-000000000002", MediaType: "image/jpeg", Width: 2, Height: 1, Digest: bytes.Repeat([]byte{1}, 32), Bytes: []byte("normalized-jpeg")}
+	if err := store.ReplaceAvatar(ctx, account.UserID, second, 1_800_000_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetAvatar(ctx, first.Ref); !errors.Is(err, useraccount.ErrNotFound) {
+		t.Fatalf("old avatar remained after replacement: %v", err)
+	}
+	updated, err := store.GetByUserID(ctx, account.UserID)
+	if err != nil || updated.AvatarRef == nil || *updated.AvatarRef != second.Ref {
+		t.Fatalf("account avatar after replacement = %#v, %v", updated.AvatarRef, err)
+	}
+	if err := store.DeleteAvatar(ctx, account.UserID, 1_800_000_001_000); err != nil {
+		t.Fatal(err)
+	}
+	updated, err = store.GetByUserID(ctx, account.UserID)
+	if err != nil || updated.AvatarRef != nil {
+		t.Fatalf("account avatar after delete = %#v, %v", updated.AvatarRef, err)
+	}
+	if _, err := store.GetAvatar(ctx, second.Ref); !errors.Is(err, useraccount.ErrNotFound) {
+		t.Fatalf("avatar remained after delete: %v", err)
 	}
 }
 
