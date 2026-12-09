@@ -95,12 +95,19 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 	}
 	healthAddr := probe.Addr().String()
 	_ = probe.Close()
+	apiProbe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiAddr := apiProbe.Addr().String()
+	_ = apiProbe.Close()
 	configPath := filepath.Join(dir, "server.json")
 	databasePath := filepath.Join(dir, "private", "accounts.sqlite")
-	cfg := map[string]any{"config_version": 2, "identity": map[string]any{"keystore_path": keyPath},
+	cfg := map[string]any{"config_version": 3, "identity": map[string]any{"keystore_path": keyPath},
 		"storage": map[string]any{"database_path": databasePath}, "registration": map[string]any{"mode": "open"},
-		"network": map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}},
-		"health":  map[string]any{"listen_address": healthAddr}}
+		"client_api": map[string]any{"listen_address": apiAddr},
+		"network":    map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}},
+		"health":     map[string]any{"listen_address": healthAddr}}
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -140,6 +147,17 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		t.Fatalf("server never became ready; output: %s", output.String())
+	}
+	if !strings.Contains(output.String(), `"msg":"Client API listening on 127.0.0.1:`) || !strings.Contains(output.String(), `"ip":"127.0.0.1","port":"`) {
+		t.Fatalf("server did not report the client API IP and port: %s", output.String())
+	}
+	apiResponse, err := http.Get("http://" + apiAddr + "/api/v1/server")
+	if err != nil {
+		t.Fatal("client API was not reachable after readiness", err, output.String())
+	}
+	_ = apiResponse.Body.Close()
+	if apiResponse.StatusCode != http.StatusOK {
+		t.Fatalf("client API status = %d", apiResponse.StatusCode)
 	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

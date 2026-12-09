@@ -506,6 +506,14 @@ func serve(configPath, passFile string) error {
 			_ = healthListener.Close()
 			return exitError{4, fmt.Sprintf("bind client API listener: %v", err)}
 		}
+		listenIP, listenPort, splitErr := net.SplitHostPort(apiListener.Addr().String())
+		if splitErr != nil {
+			_ = apiListener.Close()
+			_ = node.Close()
+			_ = healthListener.Close()
+			return exitError{4, fmt.Sprintf("format client API listener address: %v", splitErr)}
+		}
+		slog.Info("Client API listening on "+net.JoinHostPort(listenIP, listenPort), "ip", listenIP, "port", listenPort)
 		apiHTTP = &http.Server{Handler: clientAPIHandler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 16 << 10}
 		apiErr = make(chan error, 1)
 		go func() { apiErr <- apiHTTP.Serve(apiListener) }()

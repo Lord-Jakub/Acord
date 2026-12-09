@@ -109,6 +109,25 @@ trap 'exit 143' TERM
 # server's interactive keystore passphrase prompt from reading this terminal.
 "$server_binary" run --config "$config_path" "$@" < /dev/tty &
 server_pid=$!
+if [[ "$generated_config" == true ]]; then
+	printf 'Waiting for the local server API at 127.0.0.1:8082...\n'
+	api_ready=false
+	for _ in {1..100}; do
+		if ! kill -0 "$server_pid" 2>/dev/null; then
+			printf 'The server stopped before its API became ready. See the server error above.\n' >&2
+			exit 1
+		fi
+		if bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082; printf "GET /api/v1/server HTTP/1.0\r\n\r\n" >&3; IFS= read -r -t 1 status <&3; [[ "$status" == *"200"* ]]' 2>/dev/null; then
+			api_ready=true
+			break
+		fi
+		sleep 0.2
+	done
+	if [[ "$api_ready" != true ]]; then
+		printf 'Timed out waiting for the local server API at 127.0.0.1:8082.\n' >&2
+		exit 1
+	fi
+fi
 "$client_binary" &
 client_pid=$!
 
