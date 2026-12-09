@@ -1,0 +1,5 @@
+title: Federated Community Client API v1
+tags: Acord Protocol Client Federation
+type: text/vnd.tiddlywiki
+
+Canonical proposed contract: `docs/protocols/federated-community-v1.md`. Defines community-scoped API v2 sessions, remote member profile/avatar snapshots, message history and live events hosted on the community server. The client shows author avatars and opens member details when a name or avatar is clicked. Profile data is refreshed from its home server only on join or explicit refresh; messages are never copied to the home server. See [[Cross-Server Membership v1]], [[Federation v1]] and [[Milestone 4 Plan]]. Status: proposed.

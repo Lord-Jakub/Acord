@@ -42,7 +42,7 @@
 
 1. Perform the documented interactive two-user journey in the Wails Linux app, including server restart, reconnect/history catch-up, offline cached reads, and avatar persistence. The static web journey has been verified in headless Chromium.
 2. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives. Broad reliability and production hardening remain Milestone 5.
-3. Then begin [Milestone 4](../../ROADMAP.md): the two-server client increment includes visible chat avatars and opening a user's profile from their name or avatar. Initial connections use configured bootstrap peers or exchanged descriptors; decentralized discovery is later Milestone 7 work.
+3. Then review the proposed [Milestone 4 plan](MILESTONE-4-PLAN.md) and four linked protocol drafts, resolve their open home-profile/admission and community-profile decisions, then start the two-server implementation. Client work includes visible chat avatars and opening a user's profile from their name or avatar. Server federation starts from operator-configured peers; the client still selects/enters a community endpoint. A user-facing bootstrap list with automatic community connections and broader discovery are Milestone 7 work.
 
 ## Open design work for later milestones
 

@@ -1,7 +1,7 @@
 # Acord Protocol Catalogue and Baseline Rules
 
-**Status:** Catalogue of implemented, proposed and open contracts. Milestone 3 client API, community/messaging and avatar contracts are proposed for implementation.
-**Version:** 0.2
+**Status:** Catalogue of implemented and proposed contracts. Milestone 3's single-server client API, community/messaging and avatar behavior are implemented; Milestone 4 federation contracts are proposed and require owner review.
+**Version:** 0.3
 
 The accepted first peer identity and handshake protocol is specified in [`server-identity-and-handshake-v1.md`](server-identity-and-handshake-v1.md). Implementations must conform to that document rather than infer behavior from Go code.
 
@@ -12,6 +12,8 @@ The accepted local operator health API for Milestone 1 is specified in [`server-
 The operator-facing CLI, JSON config, server lifecycle, and peer-state contract is specified in [`../architecture/server-process-v1.md`](../architecture/server-process-v1.md).
 
 Milestone 3 remote client behavior is specified in [`client-server-api-v1.md`](client-server-api-v1.md), [`community-messaging-v1.md`](community-messaging-v1.md), and [`avatar-api-v1.md`](avatar-api-v1.md). Client vault/cache, SQLite migration and deployment contracts are in the [system design](../architecture/milestone-3-system-design.md).
+
+Milestone 4 proposed contracts are [server descriptor v1](server-descriptor-v1.md), [federation v1](federation-v1.md), [cross-server membership v1](cross-server-membership-v1.md), and [federated community client API v1](federated-community-v1.md); see the [Milestone 4 plan](../development/MILESTONE-4-PLAN.md) and shared [test vectors](test-vectors/milestone-4-v1.json).
 
 ## 1. Purpose
 
@@ -28,11 +30,11 @@ Every communication boundary in Acord—including server-to-server protocols, cl
 | Peer handshake and capability negotiation | Server ↔ server | Authenticate server identity association; exchange the v1 probe capability | Specified in v1; first network milestone |
 | Local health API | Operator/monitor ↔ local server | Report liveness and readiness | Accepted for Milestone 1 |
 | User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Implemented core; transport binding proposed in API v1 |
-| Server descriptor and discovery | Server ↔ discovery peers; server ↔ server | Publish/resolve signed endpoints and capabilities | Basic descriptor early; decentralized lookup later |
+| Server descriptor and discovery | Server ↔ configured peers; server ↔ server | Exchange signed endpoints and capabilities | Descriptor and peer exchange proposed for Milestone 4; decentralized lookup in Milestone 7 |
 | Identity location / migration | User/client ↔ servers | Publish the user's signed current home-server location | Later |
-| Membership | Client/home server ↔ community server | Request, approve, reject, leave and revoke community membership | Before federated community use |
-| Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Proposed v1 for single-server MVP |
-| Federation delivery | Server ↔ server | Reliable, authenticated, idempotent event exchange | Federation foundation |
+| Membership | User client ↔ community server; community server ↔ home server | Prove user key control, validate home profile, create/leave community-local membership | Cross-server join proposed for Milestone 4 |
+| Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Implemented v1 single-server behavior; federated API v1 proposed for Milestone 4 |
+| Federation | Server ↔ server | Authenticate peers; exchange descriptors and nonce-bound public profiles | Synchronous bounded requests proposed for Milestone 4; durable delivery is later robustness work |
 | Direct-message inbox | Home server ↔ home server; client ↔ home server | Deliver encrypted envelopes and retrieve them offline | Later |
 | Notifications | Community server ↔ home server; client ↔ home server | Deliver persistent mention/reply events | Later |
 | Presence | Client ↔ community server; optionally server ↔ server | Temporary session status with expiry and privacy controls | Optional/later |
@@ -42,15 +44,10 @@ The table is a logical catalogue. Some areas may share a stream or implementatio
 
 ## 3. Protocol identifiers and versioning
 
-The handshake v1 identifier is fixed as `/acord/peer/handshake/1.0.0` by its specification. Other Acord protocol identifiers remain open; candidate examples are:
+The handshake v1 identifier is fixed as `/acord/peer/handshake/1.0.0` by its specification. `/acord/federation/1.0.0` is proposed by the Milestone 4 draft and is not accepted or implemented yet:
 
 ```text
-/acord/identity/1.0.0
 /acord/federation/1.0.0
-/acord/membership/1.0.0
-/acord/community/1.0.0
-/acord/inbox/1.0.0
-/acord/notification/1.0.0
 ```
 
 Finalize each identifier and its version policy in an ADR or protocol specification before implementation. A protocol version must identify a precisely defined set of message schemas and behavior. Do not silently reinterpret fields or change signature inputs within a compatible version.
@@ -98,7 +95,7 @@ Acord needs common metadata for reliable federation events. The following is a *
 
 Do not assume that every message needs an application-level signature simply because a secure transport exists. Conversely, do not assume transport authentication is sufficient for an object that must remain verifiable after forwarding or storage. Each protocol must state which data is signed, by whom, and over which canonical bytes.
 
-The handshake v1 uses RFC 8949 core deterministic CBOR. Serialization choices for other protocol families remain open. Signatures must never depend on ambiguous or non-canonical serialization.
+The handshake v1 and proposed Milestone 4 server protocols use RFC 8949 core deterministic CBOR. Any signature MUST cover exact canonical bytes; serialization remains open only for protocol families without a canonical spec.
 
 ## 6. Core protocol descriptions
 
@@ -108,47 +105,19 @@ The implementation-independent v1 contract is [`server-identity-and-handshake-v1
 
 ### 6.2 User identity and registration core
 
-The accepted core identity model and registration proof semantics are specified in [`user-identity-v1.md`](user-identity-v1.md), with deterministic derivation and signature fixtures in [`test-vectors/user-identity-v1.json`](test-vectors/user-identity-v1.json). The in-process derivation, proof and account service are implemented in `internal/useridentity` and `internal/useraccount`. The user's root private key stays client-held; mutable usernames and home-server locations are delivery data. The HTTP/WebSocket routes, sessions, key-vault format and avatar transfer are separately specified before the Milestone 3 client API is implemented.
+The accepted core identity model and registration proof semantics are specified in [`user-identity-v1.md`](user-identity-v1.md), with deterministic derivation and signature fixtures in [`test-vectors/user-identity-v1.json`](test-vectors/user-identity-v1.json). The in-process derivation, proof and account service are implemented in `internal/useridentity` and `internal/useraccount`. The user's root private key stays client-held; mutable usernames and home-server locations are delivery data. The Milestone 3 HTTP/WebSocket routes, sessions, key-vault format and avatar transfer are specified in the documents referenced above.
 
-Server attestation semantics remain open. Any later attestation MUST represent the issuing home server's claim only and MUST define expiry, revocation and trust semantics before implementation.
+General attestations about home-server reputation, trustworthiness or identity location remain open. The Milestone 4 profile attestation is a narrow signed claim by a home server about its own active account, not a global trust assertion.
 
 ### 6.3 Server descriptor and discovery
 
-**Purpose:** Allow peers to find current endpoints and capabilities for a stable server identity.
+The implementation-independent Milestone 4 proposal is [`server-descriptor-v1.md`](server-descriptor-v1.md). It defines signed descriptors and configured/previously authenticated peer exchange. It does not define public discovery.
 
-**Conceptual descriptor fields:**
-
-- Stable `server_id`.
-- Endpoint list, each with a transport/type and address.
-- Supported protocol/capability identifiers.
-- Monotonic descriptor sequence.
-- Creation/expiry information.
-- Server signature.
-
-**Resolution order:** local cache → attempt a still-valid cached route → verify a signed update from a known/previous server if available → decentralized discovery fallback.
-
-**Invariants:** Endpoint changes do not change server identity. A descriptor must be authenticated and checked for expiry/sequence before replacing cached data. A discovery provider supplies a claim, not authority to redefine the server identity.
-
-**Open details:** Canonical descriptor encoding, signature scheme, endpoint normalization, DHT record rules, provider trust, anti-poisoning policy and alias format require specification. Do not build a global DHT as a prerequisite for the local MVP.
+Milestone 4 defines the descriptor payload, signature, expiry, endpoint normalization and sequence handling in [`server-descriptor-v1.md`](server-descriptor-v1.md). V1 only exchanges descriptors from configured bootstrap peers or already authenticated peers. DHT record rules, provider trust, anti-poisoning policy and aliases remain later design work; no global DHT is needed for the two-server prototype.
 
 ### 6.4 Membership protocol
 
-**Purpose:** Create and manage a user's membership in a community hosted by a server other than their home server.
-
-**Participants:** User client, home server (where needed for identity/attestation), and community server.
-
-**Conceptual flow:**
-
-1. Client contacts the community server and presents proof of identity control.
-2. Community server applies its admission policy.
-3. If its policy requires a home-server attestation, it resolves the home server and verifies the attestation and issuer policy.
-4. Community server accepts or rejects the request.
-5. On acceptance, it creates a local membership record and assigns local profile/permissions.
-6. Leave, kick, ban, suspension and reinstatement are explicit state transitions.
-
-**Invariants:** Membership is local to the community. The community server cannot change the user's global identity or home-server assignment. Home-server-based admission policy is optional and community-controlled.
-
-**Open details:** Request authentication, attestation freshness, membership IDs, status machine, role model, ban scope and appeal/audit requirements need a dedicated normative document.
+The Milestone 4 proposal is [`cross-server-membership-v1.md`](cross-server-membership-v1.md); home-profile signatures and freshness are in [`federation-v1.md`](federation-v1.md). Membership remains authoritative at the community server. The first proposed profile policy requires an active home account; this remains an owner-review item. Ban scope and appeals remain outside the two-server prototype.
 
 ### 6.5 Community messaging and synchronization
 
@@ -169,7 +138,7 @@ Server attestation semantics remain open. Any later attestation MUST represent t
 
 **Invariants:** The community server owns the community's message history. A home server does not need a full history replica. Offline availability follows the community server's retention policy. Message creation and cursor advancement must avoid silently skipping events.
 
-**Open details:** Message ID format, channel sequence scope, pagination tokens, edit/delete history semantics, retention, attachments and cursor consistency require a dedicated specification.
+The single-server implementation contract is [`community-messaging-v1.md`](community-messaging-v1.md). Cross-server client routes and community-scoped sessions are proposed in [`federated-community-v1.md`](federated-community-v1.md); both keep the community host authoritative for message history.
 
 ### 6.6 Federation event delivery
 
@@ -188,7 +157,7 @@ Server attestation semantics remain open. Any later attestation MUST represent t
 
 **Invariants:** Delivery is at-least-once at the transport/application boundary unless a future spec states otherwise; receivers must make processing idempotent. An acknowledgement must have an unambiguous meaning (received, validated, durably stored or processed). Duplicate events must not duplicate user-visible results. Expired or invalid events must receive defined errors.
 
-**Open details:** Queue retention, batch format, acknowledgement scope, ordering, dead-letter behavior, retry schedule and backpressure require specification.
+The Milestone 4 protocol draft [`federation-v1.md`](federation-v1.md) defines only bounded synchronous descriptor/profile requests. Durable event queues, acknowledgements, retry schedules, ordering and backpressure are robustness work and are not claimed by that v1.
 
 ### 6.7 Direct-message inbox protocol
 

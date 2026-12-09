@@ -88,6 +88,8 @@ This is the first user-facing prototype. Do not delay it for global discovery, T
 
 **Goal:** Prove that the base protocols and user experience work across independently operated servers.
 
+**Detailed plan and proposed contracts:** [Milestone 4 plan](docs/development/MILESTONE-4-PLAN.md), [server descriptor](docs/protocols/server-descriptor-v1.md), [federation](docs/protocols/federation-v1.md), [cross-server membership](docs/protocols/cross-server-membership-v1.md), and [federated community client API](docs/protocols/federated-community-v1.md).
+
 Work:
 - Specify the minimum server descriptor, configured-peer, federation, cross-server membership and community-message contracts.
 - Use explicit bootstrap peers or exchanged descriptors; do not require a public DHT or central service.
@@ -97,7 +99,7 @@ Work:
 - Keep initial federation behavior intentionally small; document delivery and availability limitations instead of implying production reliability.
 
 Exit criteria:
-- Two independently configured servers authenticate and exchange the base application events needed by the prototype.
+- Two independently configured servers authenticate and exchange the signed descriptor and public home-profile data needed by the prototype.
 - A user from Server A can join a community on Server B and send/read messages there using the same identity.
 - The whole journey is reproducible locally without public internet services.
 

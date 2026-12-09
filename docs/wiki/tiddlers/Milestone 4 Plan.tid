@@ -1,0 +1,5 @@
+title: Milestone 4 Plan
+tags: Acord Development Roadmap Federation
+type: text/vnd.tiddlywiki
+
+Canonical implementation sequence and acceptance checks: `docs/development/MILESTONE-4-PLAN.md`. Status: proposed, not yet owner-accepted. The vertical slice is a user registered at a home server joining and messaging in a community hosted by another server. See [[Server Descriptor v1]], [[Federation v1]], [[Cross-Server Membership v1]] and [[Federated Community Client API v1]].
