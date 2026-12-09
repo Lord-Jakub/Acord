@@ -1,6 +1,6 @@
 # Acord Protocol Catalogue and Baseline Rules
 
-**Status:** Catalogue of implemented and proposed contracts. Milestone 3's single-server client API, community/messaging and avatar behavior are implemented; Milestone 4 federation contracts are proposed and require owner review.
+**Status:** Catalogue of implemented and proposed contracts. Milestone 3's single-server client API, community/messaging and avatar behavior are implemented; Milestone 4 contracts are implementation-ready with product and topology decisions recorded in ADR-007.
 **Version:** 0.3
 
 The accepted first peer identity and handshake protocol is specified in [`server-identity-and-handshake-v1.md`](server-identity-and-handshake-v1.md). Implementations must conform to that document rather than infer behavior from Go code.
@@ -13,7 +13,7 @@ The operator-facing CLI, JSON config, server lifecycle, and peer-state contract 
 
 Milestone 3 remote client behavior is specified in [`client-server-api-v1.md`](client-server-api-v1.md), [`community-messaging-v1.md`](community-messaging-v1.md), and [`avatar-api-v1.md`](avatar-api-v1.md). Client vault/cache, SQLite migration and deployment contracts are in the [system design](../architecture/milestone-3-system-design.md).
 
-Milestone 4 proposed contracts are [server descriptor v1](server-descriptor-v1.md), [federation v1](federation-v1.md), [cross-server membership v1](cross-server-membership-v1.md), and [federated community client API v1](federated-community-v1.md); see the [Milestone 4 plan](../development/MILESTONE-4-PLAN.md) and shared [test vectors](test-vectors/milestone-4-v1.json).
+Milestone 4 implementation contracts are [server descriptor v1](server-descriptor-v1.md), [federation v1](federation-v1.md), [cross-server membership v1](cross-server-membership-v1.md), and [federated community client API v1](federated-community-v1.md); see [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md), the [Milestone 4 plan](../development/MILESTONE-4-PLAN.md) and shared [test vectors](test-vectors/milestone-4-v1.json).
 
 ## 1. Purpose
 
@@ -29,12 +29,12 @@ Every communication boundary in Acord—including server-to-server protocols, cl
 |---|---|---|---|
 | Peer handshake and capability negotiation | Server ↔ server | Authenticate server identity association; exchange the v1 probe capability | Specified in v1; first network milestone |
 | Local health API | Operator/monitor ↔ local server | Report liveness and readiness | Accepted for Milestone 1 |
-| User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Implemented core; transport binding proposed in API v1 |
-| Server descriptor and discovery | Server ↔ configured peers; server ↔ server | Exchange signed endpoints and capabilities | Descriptor and peer exchange proposed for Milestone 4; decentralized lookup in Milestone 7 |
+| User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Implemented core; transport binding specified in API v1 |
+| Server descriptor and discovery | Server ↔ seed/known peers; server ↔ server | Exchange signed endpoints and capabilities; bounded peer discovery | Signed descriptor and transitive peer exchange specified for Milestone 4; DHT lookup and public bootstrap infrastructure in Milestone 7 |
 | Identity location / migration | User/client ↔ servers | Publish the user's signed current home-server location | Later |
-| Membership | User client ↔ community server; community server ↔ home server | Prove user key control, validate home profile, create/leave community-local membership | Cross-server join proposed for Milestone 4 |
-| Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Implemented v1 single-server behavior; federated API v1 proposed for Milestone 4 |
-| Federation | Server ↔ server | Authenticate peers; exchange descriptors and nonce-bound public profiles | Synchronous bounded requests proposed for Milestone 4; durable delivery is later robustness work |
+| Membership | User client ↔ community server; community server ↔ home server | Prove user key control, validate home profile, create/leave community-local membership | Milestone 4 implementation contract |
+| Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Implemented v1 single-server behavior; federated API v1 specified for Milestone 4 |
+| Federation | Server ↔ server | Authenticate peers; exchange descriptors, bounded peer lists and nonce-bound public profiles | Synchronous bounded requests specified for Milestone 4; durable delivery is later robustness work |
 | Direct-message inbox | Home server ↔ home server; client ↔ home server | Deliver encrypted envelopes and retrieve them offline | Later |
 | Notifications | Community server ↔ home server; client ↔ home server | Deliver persistent mention/reply events | Later |
 | Presence | Client ↔ community server; optionally server ↔ server | Temporary session status with expiry and privacy controls | Optional/later |
@@ -44,7 +44,7 @@ The table is a logical catalogue. Some areas may share a stream or implementatio
 
 ## 3. Protocol identifiers and versioning
 
-The handshake v1 identifier is fixed as `/acord/peer/handshake/1.0.0` by its specification. `/acord/federation/1.0.0` is proposed by the Milestone 4 draft and is not accepted or implemented yet:
+The handshake v1 identifier is fixed as `/acord/peer/handshake/1.0.0` by its specification. `/acord/federation/1.0.0` is the Milestone 4 implementation contract and is not implemented yet:
 
 ```text
 /acord/federation/1.0.0
@@ -95,7 +95,7 @@ Acord needs common metadata for reliable federation events. The following is a *
 
 Do not assume that every message needs an application-level signature simply because a secure transport exists. Conversely, do not assume transport authentication is sufficient for an object that must remain verifiable after forwarding or storage. Each protocol must state which data is signed, by whom, and over which canonical bytes.
 
-The handshake v1 and proposed Milestone 4 server protocols use RFC 8949 core deterministic CBOR. Any signature MUST cover exact canonical bytes; serialization remains open only for protocol families without a canonical spec.
+The handshake v1 and Milestone 4 server protocols use RFC 8949 core deterministic CBOR. Any signature MUST cover exact canonical bytes; serialization remains open only for protocol families without a canonical spec.
 
 ## 6. Core protocol descriptions
 
@@ -111,13 +111,13 @@ General attestations about home-server reputation, trustworthiness or identity l
 
 ### 6.3 Server descriptor and discovery
 
-The implementation-independent Milestone 4 proposal is [`server-descriptor-v1.md`](server-descriptor-v1.md). It defines signed descriptors and configured/previously authenticated peer exchange. It does not define public discovery.
+The implementation-independent Milestone 4 contract is [`server-descriptor-v1.md`](server-descriptor-v1.md). It defines signed descriptors and bounded transitive exchange among authenticated peers. It does not define public DHT discovery.
 
-Milestone 4 defines the descriptor payload, signature, expiry, endpoint normalization and sequence handling in [`server-descriptor-v1.md`](server-descriptor-v1.md). V1 only exchanges descriptors from configured bootstrap peers or already authenticated peers. DHT record rules, provider trust, anti-poisoning policy and aliases remain later design work; no global DHT is needed for the two-server prototype.
+Milestone 4 defines descriptor payload, signature, expiry, endpoint normalization and sequence handling in [`server-descriptor-v1.md`](server-descriptor-v1.md), peer exchange policy in [`federation-v1.md`](federation-v1.md), and config v4/state migration in [`server-client-api-v1.md`](../architecture/server-client-api-v1.md) and [`server-process-v1.md`](../architecture/server-process-v1.md). Nodes use operator-supplied seeds for first contact, then exchange descriptors of authenticated neighbors. DHT record rules, provider selection, broad public bootstrap infrastructure and aliases remain later design work; no global DHT is needed for the prototype.
 
 ### 6.4 Membership protocol
 
-The Milestone 4 proposal is [`cross-server-membership-v1.md`](cross-server-membership-v1.md); home-profile signatures and freshness are in [`federation-v1.md`](federation-v1.md). Membership remains authoritative at the community server. The first proposed profile policy requires an active home account; this remains an owner-review item. Ban scope and appeals remain outside the two-server prototype.
+The Milestone 4 contract is [`cross-server-membership-v1.md`](cross-server-membership-v1.md); home-profile signatures and freshness are in [`federation-v1.md`](federation-v1.md). Membership remains authoritative at the community server and requires an active home account. The selected community profile snapshot and refresh policy is described in [`federated-community-v1.md`](federated-community-v1.md) and ADR-007. Ban scope and appeals remain outside the two-server prototype.
 
 ### 6.5 Community messaging and synchronization
 
@@ -138,7 +138,7 @@ The Milestone 4 proposal is [`cross-server-membership-v1.md`](cross-server-membe
 
 **Invariants:** The community server owns the community's message history. A home server does not need a full history replica. Offline availability follows the community server's retention policy. Message creation and cursor advancement must avoid silently skipping events.
 
-The single-server implementation contract is [`community-messaging-v1.md`](community-messaging-v1.md). Cross-server client routes and community-scoped sessions are proposed in [`federated-community-v1.md`](federated-community-v1.md); both keep the community host authoritative for message history.
+The single-server implementation contract is [`community-messaging-v1.md`](community-messaging-v1.md). Cross-server client routes and community-scoped sessions are specified in [`federated-community-v1.md`](federated-community-v1.md); both keep the community host authoritative for message history.
 
 ### 6.6 Federation event delivery
 

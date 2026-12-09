@@ -1,8 +1,8 @@
 # Milestone 4 Plan — Networked Two-Server Prototype
 
-- **Status:** Proposed technical plan and protocol contracts; not yet owner-accepted
+- **Status:** Implementation-ready plan and protocol contracts; product and topology decisions are recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md)
 - **Goal:** A user registered on home server A joins a community on independently operated server B, reads/sends messages there using the same identity, and can inspect other members' profiles.
-- **Canonical protocol drafts:** [server descriptor v1](../protocols/server-descriptor-v1.md), [federation v1](../protocols/federation-v1.md), [cross-server membership v1](../protocols/cross-server-membership-v1.md), and [federated community client API v1](../protocols/federated-community-v1.md).
+- **Canonical protocol specifications:** [server descriptor v1](../protocols/server-descriptor-v1.md), [federation v1](../protocols/federation-v1.md), [cross-server membership v1](../protocols/cross-server-membership-v1.md), and [federated community client API v1](../protocols/federated-community-v1.md).
 - **System boundaries:** [architecture overview](../architecture/overview.md), [server identity and handshake v1](../protocols/server-identity-and-handshake-v1.md), [user identity v1](../protocols/user-identity-v1.md), [community and messaging v1](../protocols/community-messaging-v1.md), [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md).
 
 ## 1. Scope
@@ -11,8 +11,8 @@ Milestone 4 extends the single-server client prototype into one narrow cross-ser
 
 Included:
 
-- Signed server descriptors and verified endpoint refresh from explicitly configured bootstrap peers or already authenticated peers.
-- Server-to-server peer authentication using the existing handshake v1 followed by bounded federation v1 descriptor/profile requests.
+- Signed server descriptors and verified endpoint refresh from operator-supplied seed peers and authenticated peer exchange.
+- Server-to-server peer authentication using the existing handshake v1 followed by bounded federation v1 peer-discovery, descriptor and profile requests.
 - A cross-server membership challenge and community-scoped API v2 session.
 - Community-local cached profile/avatar projection from the verified home profile.
 - Community messages, history and live updates hosted only at B; the client connects to B and uses v1 message ordering, authorization, idempotency and event-recovery semantics under the v2 route family.
@@ -21,29 +21,29 @@ Included:
 
 Not included:
 
-- Public DHT, central directory, global server list, human-readable server aliases or automatic arbitrary server discovery. Initial peers/descriptors are operator supplied or exchanged through an authenticated peer already known to the node.
+- Public DHT, central directory, global server list and human-readable server aliases. The M4 peer-exchange mesh discovers peers transitively from operator-supplied seeds; DHT record publication/lookup and discovery without any reachable seed are deferred.
 - Offline membership joins, durable federation queues, guaranteed delivery, retries across restart, message history replication to home servers, direct messages, presence or end-to-end encryption.
-- Home-server migration, identity succession, multiple devices with independent revocation, per-community profile override in the initial proposal, or a full moderation UI.
+- Home-server migration, identity succession, multiple devices with independent revocation, per-community profile overrides, or a full moderation UI.
 
 ## 2. User journey
 
-1. Start two independently configured servers A and B. B has one community; each server has a stable root identity and its own database.
-2. Operators configure at least one initial libp2p TCP multiaddress as a bootstrap peer. Each node authenticates its server identity using peer handshake v1. The connection is not treated as authorization to exchange arbitrary data.
+1. Start two independently configured servers A and B. B has one community; each server has a stable root identity and its own database. For the local test profile, configure `allow_private_peer_routes: true` so loopback/private descriptors are eligible; production operators keep the default false unless their network needs private routing.
+2. Operators may configure initial libp2p TCP seed multiaddresses. Each node authenticates server identity using peer handshake v1. Connected peers exchange bounded lists of signed descriptors; eligible descriptors are validated and may be dialed automatically under local route and resource policy. Neither a seed nor an introducer gains authority over the receiving node.
 3. User creates/restores an identity and registers/logs in at A using the existing M3 client flow.
 4. User selects or enters B's community endpoint and verifies B's displayed server ID/community before signing a join proof.
 5. B verifies the proof, obtains and verifies the active profile from A over federation v1, applies local admission policy, creates membership and issues a community-scoped session.
 6. Client connects directly to B to list channels, retrieve history, send messages and receive live events. Messages and channel history remain on B.
-7. Chat displays each author's cached profile avatar and name. Clicking either opens that member's profile from B's community-local profile cache. Explicit refresh asks B to fetch the latest signed profile from that member's home server.
+7. Chat displays each author's cached profile avatar and name. Clicking either opens the profile view immediately from B's community-local snapshot and triggers a refresh from that member's home server. The view shows the snapshot while refreshing and updates it only after verification; on failure it keeps the snapshot and shows its observation time.
 8. Disconnect and reconnect; the client reauthenticates, retrieves message gaps by channel sequence and continues using its same user identity.
 
 The client MUST show the home-server and community-server identities as separate values. A user's home server is not silently replaced by B, and B's community server identity is not inferred from a Peer ID or display name.
 
 ## 3. Protocol contract index
 
-The protocol drafts define the implementation-independent wire boundaries and public test vectors. They are proposals until owner review. Protocol implementation MUST NOT begin against an unstated alternative wire shape.
+The protocol specifications define the implementation-independent wire boundaries and public test vectors. Implementations MUST follow these contracts and MUST NOT introduce an unstated alternative wire shape.
 
 1. **Server descriptor v1:** root-key signature, canonical endpoint list, capabilities, freshness, sequence high-water mark and explicit-bootstrap behavior.
-2. **Federation v1:** authenticated server stream, bounded deterministic-CBOR request/response frames, descriptor retrieval and nonce-bound signed home-profile/avatar lookup.
+2. **Federation v1:** authenticated server stream, bounded deterministic-CBOR request/response frames, transitive peer descriptor exchange, descriptor retrieval and nonce-bound signed home-profile/avatar lookup.
 3. **Cross-server membership v1:** community-server challenge, user-key proof, home-profile verification, membership idempotency, scoped session, leave and errors.
 4. **Federated community client API v1:** API v2 route family, remote-member profile/avatar projection, message/session/event semantics and client profile-view behavior.
 5. **Existing contracts reused:** server identity/handshake v1, user identity v1, avatar API v1 and community/messaging v1. Any incompatibility requires an explicit new version, not a silent reinterpretation.
@@ -52,18 +52,18 @@ Fixtures in [`../protocols/test-vectors/milestone-4-v1.json`](../protocols/test-
 
 ## 4. Implementation sequence
 
-1. Owner reviews and resolves the open choices in the four proposed protocol documents. Record any material architectural choice in an ADR.
-2. Implement descriptor encoding/signature verification, sequence/rollback persistence and config/bootstrap integration with valid, malformed, expired and equivocation fixtures.
-3. Extend the libp2p adapter to retain authenticated peer identity for federation streams; implement bounded federation requests, descriptor retrieval and signed home-profile/avatar lookup across two processes.
-4. Add schema migrations for community memberships keyed by stable `user_id` independently of local `users` rows, scoped sessions, remote profile snapshots and media. Test migration from the current M3 schema and rollback/atomicity.
-5. Implement API v2 community join challenges, proof checks, home-profile verification, membership authorization and community-scoped session tickets.
-6. Implement client server selection for a known community endpoint, server identity confirmation, home identity reuse, community chat, message author profile/avatar rendering and clickable profile view.
-7. Exercise failure paths and restart/reconnect/history catch-up with two independent local server processes. Confirm A has no copy of B's community messages.
-8. Synchronize architecture/status/wiki documentation, run `make check`, frontend checks/build and a complete local two-server desktop/web journey.
+1. Implement descriptor encoding/signature verification, sequence/rollback persistence, config v4/seed integration and bounded peer exchange with valid, malformed, expired, equivocation and malicious-introduction fixtures.
+2. Extend the libp2p adapter to retain authenticated peer identity for federation streams; implement bounded federation requests, descriptor retrieval and signed home-profile/avatar lookup across two processes.
+3. Add SQLite schema migration 3 for community memberships keyed by stable `user_id` independently of local `users` rows, scoped sessions, remote profile snapshots and media, and peer-state format v2 migration for descriptor high-water marks. Test migration from the current M3 schema and rollback/atomicity.
+4. Implement API v2 community join challenges, proof checks, home-profile verification, membership authorization and community-scoped session tickets.
+5. Implement client server selection for a known community endpoint, server identity confirmation, home identity reuse, community chat, message author profile/avatar rendering and clickable profile view.
+6. Exercise failure paths and restart/reconnect/history catch-up with two independent local server processes. Confirm A has no copy of B's community messages.
+7. Synchronize architecture/status/wiki documentation, run `make check`, frontend checks/build and a complete local two-server desktop/web journey.
 
 ## 5. Acceptance criteria
 
 - Two distinct server IDs and transport Peer IDs authenticate over the supported local TCP profile; wrong identity/key, stale descriptor and sequence equivocation are rejected.
+- Three independent server processes demonstrate transitive peer exchange from one configured seed with descriptor verification, automatic bounded dialing and restart persistence; peer introductions cannot bypass deny/route policy or limits.
 - A user registered at A joins B using their existing root key; invalid, replayed, expired and wrong-community proofs are rejected, and duplicate join does not create duplicate membership.
 - B verifies a nonce-bound profile response from A and rejects wrong home identity, user key, signature, nonce, status or avatar digest.
 - The user can read/send/edit/delete messages at B under B's community policy. Message ordering, idempotency and history cursor behavior match community/messaging v1.
@@ -72,13 +72,16 @@ Fixtures in [`../protocols/test-vectors/milestone-4-v1.json`](../protocols/test-
 - Compatibility tests prove API v1 behavior remains unchanged and API v2 sessions cannot authorize another community/server.
 - A clean Linux development machine can reproduce the two-server journey without public services.
 
-## 6. Open decisions before implementation
+## 6. Recorded product and topology decisions
 
-The protocol drafts recommend defaults but label them as unaccepted proposals:
+These owner decisions resolve the product questions raised before implementation:
 
-- Whether M4 requires every participant to have an active home-server account attestation, or permits local-only/self-hosted identities.
-- Whether the community displays the home profile snapshot only, or supports a community-specific display-name/avatar override.
-- How often the community refreshes remote profiles and how stale profile snapshots are shown. Draft default: fetch at join and on explicit profile open; do not promise live synchronization.
-- Which descriptor-source trust policy determines which authenticated peers may be queried/connected automatically.
+- **Active account required:** every M4 participant must have an active account at a home server. A community join fails closed when the home server cannot provide a valid active profile attestation.
+- **Community controls remote admission:** `community.federated_membership` defaults to `open`; operators may set it to `closed` to reject new cross-server joins. Closing admission does not affect existing members or sessions. Invites and per-user remote admission rules are deferred.
+- **Home profile snapshot:** the community displays the home-server username, display name, bio and avatar snapshot. Community-specific overrides are deferred.
+- **Refresh on profile open:** clicking a name/avatar opens the locally cached snapshot immediately and requests current signed profile data. The community updates its snapshot only after complete validation. Failure preserves the previous snapshot and is visible in the profile view; this is not live synchronization.
+- **Decentralized peer topology:** no central directory or seed is authoritative. Operators can supply seed peers to bootstrap reachability. Authenticated peers exchange bounded signed descriptors; each receiver independently verifies and applies local policy before caching or dialing. Acord server identity is self-certifying, not a reputation/trust guarantee.
 
-The first implementation should use only explicit operator-configured seed peers for server federation; the client still asks the user to select or enter the community endpoint. A user-facing bootstrap list with automatic community connections, decentralized discovery and resilient reachability are later Milestone 7 work.
+The M4 peer mesh is a bounded partial mesh, not all-to-all connectivity. Default caps and disclosure/connection rules are specified in [federation v1](../protocols/federation-v1.md), with operator switches in [config v4](../architecture/server-client-api-v1.md#milestone-4-server-configuration-v4). A configured seed is needed for first contact in a fresh deployment; once peers have been learned, no single seed is required for operation among reachable cached peers. DHT publication and lookup, broad public bootstrap infrastructure, NAT traversal and relay fallback remain Milestone 7 work. The client continues to select or enter a community endpoint in M4; the automatic user-facing bootstrap list remains later work.
+
+The v1 contracts below are ready for implementation. Changes to observable behavior require updating the protocol version or an explicit compatible extension before code relies on them.

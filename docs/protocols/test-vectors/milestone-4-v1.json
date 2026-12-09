@@ -23,5 +23,14 @@
     "signature_hex": "ef4965d61e899b0f4cc36cb5da524436d2f573440140649916ab08b3b9a44a693d0177045f4a1e60be022079d0d8af6fa73868b027dba98ae93d1f2308bac20a"
   },
   "warning": "Public deterministic test material only; never use its private keys for real identities.",
-  "reference_now_unix_seconds": 1700000001
+  "reference_now_unix_seconds": 1700000001,
+  "peer_list": {
+    "request_id_hex": "000102030405060708090a0b0c0d0e0f",
+    "request_semantics": "Request for one descriptor; request_id is deterministic fixture data only.",
+    "descriptor_server_id": "acord:srv1:7ksk6wohb5b34x64z6i7ppqdhtbynnzvjof5d7u5vs55oczyxlza",
+    "validation": "The embedded descriptor payload and signature are the exact server_descriptor fixture bytes; validate them using that fixture and the same descriptor rules.",
+    "request_cbor_hex": "840150000102030405060708090a0b0c0d0e0f69706565722e6c6973748101",
+    "response_one_descriptor_cbor_hex": "830250000102030405060708090a0b0c0d0e0f818258db8801783f61636f72643a737276313a376b736b36776f6862356233347836347a36693770707164687462796e6e7a766a6f663564377535767335356f637a79786c7a615820d3a04e8ebd434313b60f8957e3c97242bba82a9e945a5a18382fff7cabee979d1a6553f1001a6553f1001a6553ff108178502f6970342f3132372e302e302e312f7463702f343030312f7032702f313244334b6f6f574b3939566f56784e4537587a79427758457a573778684b37477076383572394633563366794b53554b504835817261636f72642f66656465726174696f6e2f315840ef4965d61e899b0f4cc36cb5da524436d2f573440140649916ab08b3b9a44a693d0177045f4a1e60be022079d0d8af6fa73868b027dba98ae93d1f2308bac20a",
+    "response_empty_cbor_hex": "830250000102030405060708090a0b0c0d0e0f80"
+  }
 }

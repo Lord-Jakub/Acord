@@ -91,7 +91,7 @@ Each community independently controls:
 
 - Membership admission and removal.
 - Local roles and channel permissions.
-- Usernames/display names within the community.
+- Usernames/display names within the community. Milestone 4 uses a verified home-server profile snapshot without community-specific overrides; this can be expanded by a later contract.
 - Individual identity bans and allowlists.
 - Home-server-based policy, if desired.
 - Moderation and retention rules.
@@ -149,7 +149,7 @@ Servers need not maintain permanent connections to every other server. Connectio
 
 ## 9. Discovery and endpoint updates
 
-A server can publish a signed descriptor containing its stable server ID, currently available endpoints, capabilities, sequence number and validity information. The exact signed data model and serialization are open decisions.
+A server publishes the v1 signed descriptor defined in [`server-descriptor-v1.md`](../protocols/server-descriptor-v1.md), containing its stable server ID, current endpoints, capabilities, sequence and validity. Milestone 4 peers exchange descriptors over authenticated connections; DHT publication and lookup remain later design work.
 
 Resolution should prefer local information:
 

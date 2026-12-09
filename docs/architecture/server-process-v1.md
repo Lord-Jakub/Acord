@@ -50,6 +50,8 @@ Unknown commands, missing required flags, duplicate flags, or invalid flag value
 
 The file is UTF-8 JSON as defined by RFC 8259. It MUST be no larger than 1 MiB, contain exactly one JSON object and no trailing data, and have no duplicate object member names. Object member order is insignificant. Unknown fields, invalid types, non-integral numbers, and invalid values are errors. No environment-variable expansion, tilde expansion, or implicit path search occurs. Relative paths resolve against the directory containing the config file.
 
+This document defines the base server process config v1/v2 fields. Config v3 (Milestone 3 API deployment) and v4 (Milestone 4 peer exchange) retain the base fields and are fully specified in [server client API deployment v1](server-client-api-v1.md). A process implementation MUST validate the complete selected version, not validate against a partial base schema.
+
 Only `config_version` and `identity.keystore_path` are required in config v1. Config v2 additionally requires `storage.database_path`. The following example is a complete valid config v2; config v1 remains accepted for servers that do not enable Milestone 2 persistence:
 
 ```json
@@ -143,12 +145,39 @@ The peer-state file stores high-water marks required by the handshake protocol. 
 
 The process MUST obtain an exclusive OS lock at `<keystore-path>.lock` and `<peer-state-path>.lock`; a second process using either path fails with exit `4`. `identity init` and `identity restore` must also obtain the keystore lock before writing. Lock files are owner-only; a leftover lock file without an active OS lock does not prevent startup. A successful new/higher binding is atomically written and synced before the handshake reports success. If the record cap is reached, new server identities are rejected with handshake error `6`; existing identities may update their entry. Create the file with owner-only permissions, reject symlinks, and replace it atomically using the safe-write procedure in the keystore contract.
 
+### 3.1 Config v4 descriptor high-water state
+
+Config v4 extends the same peer-state file to retain server-descriptor rollback protection required by descriptor v1. Its JSON representation uses `format_version: 2`:
+
+```json
+{
+  "format_version": 2,
+  "bindings": [
+    {"server_id":"acord:srv1:<52 lowercase base32 chars>","transport_id":"libp2p","sequence":1,"binding_digest":"<64 lowercase hex chars>"}
+  ],
+  "descriptor_highwater": [
+    {"server_id":"acord:srv1:<52 lowercase base32 chars>","sequence":1,"payload_digest":"<64 lowercase hex chars>","expires_at":1800000000}
+  ],
+  "descriptors": [
+    {"server_id":"acord:srv1:<52 lowercase base32 chars>","payload_cbor":"<unpadded base64url>","signature":"<unpadded base64url>","cached_at":1700000000}
+  ]
+}
+```
+
+`bindings` retains exactly the v1 semantics and ordering. `descriptor_highwater` contains at most 4,096 records, unique and sorted by ASCII `server_id` bytes. `sequence` is a positive unsigned 64-bit integer; `payload_digest` is lowercase hexadecimal SHA-256 of the exact deterministic-CBOR descriptor payload; `expires_at` is the accepted descriptor's unsigned Unix-second expiry. The `descriptors` array is a cache of at most 256 complete signed descriptor payloads, unique and sorted by ASCII `server_id` bytes. `payload_cbor` is the exact payload byte sequence encoded as unpadded base64url; `signature` is the exact 64-byte signature encoded the same way; `cached_at` is the Unix-second time it entered or was refreshed in the cache. Every cached descriptor MUST validate and have a matching high-water record with equal sequence and digest. The total peer-state v2 file is capped at 12 MiB. Expired descriptors may be removed from the cache, but their descriptor high-water record MUST remain. An identical sequence/digest is idempotent; lower sequence or equal-sequence different digest is rejected. A valid higher sequence atomically replaces the high-water record and cached payload before the new endpoint is dialed or exposed in peer exchange.
+
+When the 256-entry descriptor cache is full, evict the entry with the oldest `cached_at`, breaking ties by ascending `server_id`; do not evict descriptor high-water records. Cache eviction may require a future seed or peer to reintroduce that server after restart, but it MUST NOT permit sequence rollback. If the high-water record cap is reached, previously unseen descriptor IDs are refused; existing IDs may update their record.
+
+On first startup with config v4 and an existing peer-state v1 file, the server MUST validate it fully, preserve every binding record, add empty `descriptor_highwater` and `descriptors` arrays, atomically persist `format_version: 2` and sync it before opening network listeners. A config v1–v3 process MUST continue using peer-state v1 and MUST NOT write or downgrade a v2 file. Config v4 with a v1 state file performs the one-way migration; corrupt or unsupported state fails startup and MUST NOT be reset automatically. Config v4 cannot downgrade a v2 state file to config v1–v3 because doing so would discard descriptor rollback protection. Operators who intentionally remove the peer-state file reset both handshake and descriptor rollback history and must treat that as a security-sensitive recovery action.
+
+Every accepted descriptor high-water change uses the peer-state lock and the same owner-only atomic safe-write procedure as binding updates. If the high-water record cap is reached, a previously unseen server descriptor is rejected locally and is not cached, forwarded or dialed; existing IDs may update their record. This is a local capacity decision, not a negative claim about the remote server. This persisted high-water state is not an endpoint trust list: local route, allowlist and denylist policy is still applied at every dial.
+
 ## 4. Startup and readiness lifecycle
 
 1. Parse flags and validate the complete JSON configuration. Invalid config exits `2` before opening network listeners.
 2. Bind the configured health listener. During initialization, `/healthz` reports liveness and `/readyz` reports `not_ready`.
 3. Read and decrypt the keystore, verify the root identity, derive the server ID and libp2p host identity, and load/lock peer state. Identity failure exits `3`; local file or state-lock errors exit `4`.
-4. For config v2, open and exclusively lock the SQLite database, apply migrations, validate the schema and construct the local identity/registration core. Database or migration failure exits `4` before readiness. Config v1 does not open a user database.
+4. For config v2–v4, open and exclusively lock the SQLite database, apply migrations, validate the schema and construct the local identity/registration core. Database or migration failure exits `4` before readiness. Config v1 does not open a user database.
 5. Create the libp2p host identity and derive its Peer ID. Host-key or adapter initialization failure exits `4`.
 6. Create a new signed local server-peer binding on every process start, using `sequence = issued_at = current Unix second`, requiring the value to be greater than the stored floor. If the wall clock has not advanced beyond the floor, wait until it has. Persist the updated encrypted keystore before listening for peer handshakes. While running, renew the binding when 30 days or less remain and persist its new sequence floor.
 7. Bind the libp2p listeners and install the v1 handshake handler. Network listener failure exits `4`. Begin bootstrap-peer dialing asynchronously. The server becomes ready when local listeners, handlers and any configured v2 local storage are available; it does not wait for any peer to connect.

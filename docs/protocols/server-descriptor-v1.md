@@ -1,8 +1,8 @@
 # Acord Server Descriptor v1
 
-- **Status:** Proposed Milestone 4 contract; requires review before implementation
+- **Status:** Normative Milestone 4 implementation contract; topology decision recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md)
 - **Version:** 1
-- **Scope:** Signed server identity, current TCP/libp2p endpoints and protocol capabilities exchanged by already-known peers
+- **Scope:** Signed server identity, current TCP/libp2p endpoints and protocol capabilities exchanged through a bounded peer-exchange mesh
 - **Non-goals:** Public DHT, global directory, aliases, NAT traversal, relay discovery, user home-server migration
 - **Related:** [server identity and handshake v1](server-identity-and-handshake-v1.md), [federation v1](federation-v1.md), [ADR-001](../decisions/ADR-001-go-and-libp2p.md)
 
@@ -10,9 +10,9 @@
 
 A server descriptor is a root-key-signed statement by one Acord server about its current network endpoints and protocol capabilities. The stable `server_id` is derived from the descriptor's Ed25519 root public key exactly as specified by server identity and handshake v1. A libp2p Peer ID is an endpoint transport identity; it MUST NOT be used as `server_id`.
 
-The descriptor authenticates who made the statement. It does not certify operator reputation, endpoint safety, community policy or user claims. A receiver MUST validate the signature and sequence before caching or dialing endpoints. A descriptor received over an authenticated connection remains subject to signature, expiry and rollback checks.
+The descriptor authenticates who made the statement. It does not certify operator reputation, endpoint safety, community policy or user claims. A receiver MUST validate the signature and sequence before caching or dialing endpoints. A descriptor received over an authenticated connection remains subject to signature, expiry and rollback checks. Peer exchange is discovery, not endorsement or authorization.
 
-Milestone 4 obtains descriptors from explicit `network.bootstrap_peers` configured by an operator or from an already authenticated peer. It does not define a central registry or decentralized lookup service. A descriptor MUST NOT cause a client or server to dial an endpoint forbidden by local transport policy.
+Milestone 4 obtains initial reachability from optional operator-configured seed peers, then learns descriptors through authenticated peer exchange. There is no central registry or globally trusted discovery provider. A descriptor MUST NOT cause a client or server to dial an endpoint forbidden by local transport policy.
 
 ## 2. Encoding and signature
 
@@ -36,7 +36,7 @@ Types and rules:
 | 6 | endpoints | Array of 1–16 distinct canonical libp2p multiaddresses, sorted by UTF-8 byte order. |
 | 7 | capabilities | Array of 1–32 distinct protocol identifiers, sorted by UTF-8 byte order. |
 
-Each endpoint MUST be a supported TCP multiaddress ending in `/p2p/<canonical-PeerID>`. V1 supports `/ip4`, `/ip6`, `/dns4` or `/dns6`, followed by `/tcp/<port>` and `/p2p/<PeerID>`. Port is 1–65535. Loopback and private addresses are valid for local development; a receiver MUST apply its own route policy before dialing. Unspecified and multicast IP addresses MUST be rejected. V1 does not advertise an HTTP API origin; clients obtain that origin from an operator-configured value or a later descriptor version.
+Each endpoint MUST be a supported TCP multiaddress ending in `/p2p/<canonical-PeerID>`. V1 supports `/ip4`, `/ip6`, `/dns4` or `/dns6`, followed by `/tcp/<port>` and `/p2p/<PeerID>`. Port is 1–65535. A descriptor may contain loopback, private, link-local or unique-local routes for private deployments, but descriptor-based dialing MUST reject those destinations unless `network.allow_private_peer_routes` is true in config v4. Explicitly configured seed routes are operator-authorized for private addresses. Unspecified and multicast IP addresses MUST be rejected in all cases. For DNS, policy is checked against every concrete destination immediately before the socket is opened, and the transport MUST use the checked address for that dial. V1 does not advertise an HTTP API origin; clients obtain that origin from an operator-configured value or a later descriptor version.
 
 Capability identifiers are 1–64 lowercase ASCII characters matching `[a-z0-9._/-]+`. `acord/federation/1` identifies federation v1. Unknown capabilities are retained as opaque values and MUST NOT be treated as support for a different protocol.
 
@@ -64,11 +64,11 @@ The sender SHOULD renew a descriptor before expiry and MUST increase `sequence` 
 
 ## 4. Exchange and bootstrap behavior
 
-The initial address for a connection comes from `network.bootstrap_peers`, a user/operator-supplied multiaddress, or a descriptor received over an already authenticated connection. The receiver completes peer handshake v1 and verifies its binding before accepting a descriptor. Federation v1 `descriptor.get` requests return the sender's current signed descriptor.
+The initial address for a connection comes from `network.bootstrap_peers`, a user/operator-supplied multiaddress, or a descriptor received over an already authenticated connection. The receiver completes peer handshake v1 and verifies its binding. Before treating a connection as eligible for peer exchange or profile federation, it MUST request `descriptor.get`, verify that the signed descriptor's `server_id` matches the authenticated handshake identity, and persist the accepted descriptor high-water mark. Federation v1 `descriptor.get` requests return the sender's current signed descriptor; `peer.list` returns bounded descriptors of peers the sender is currently willing to introduce. If descriptor retrieval or validation fails, the connection MUST NOT be used for federation operations and MUST NOT be introduced to other peers.
 
 An implementation MUST distinguish these results: unavailable endpoint, transport connection failure, peer handshake failure, descriptor signature/identity failure, descriptor expired, sequence rollback/equivocation and local route-policy denial. A failed endpoint may be retried only using bounded backoff and only while permitted by local route policy. V1 does not define DNS-based server-name aliases or retrying through another transport.
 
-Bootstrap peers are seeds, not authorities. A receiver MUST verify every descriptor independently and MUST NOT trust a descriptor merely because it came from a configured peer. V1 does not automatically connect to every endpoint in every descriptor; an operator policy decides which discovered servers are eligible for federation.
+Bootstrap peers are seeds, not authorities. A receiver MUST verify every descriptor independently and MUST NOT trust a descriptor merely because it came from a configured or authenticated peer. When config v4 enables automatic dialing, a receiver MUST enqueue a verified, previously unknown descriptor if it passes route/identity policy and resources are available. Operators MAY disable peer exchange, disable automatic dials, or deny server IDs and routes. A configured policy MUST NOT be bypassed by a descriptor or peer introduction. This permits independently operated nodes to form a transitive partial mesh without asserting that connected servers are trustworthy. There is no requirement or attempt to connect every server to every other server.
 
 ## 5. JSON diagnostic representation
 

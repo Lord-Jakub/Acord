@@ -1,0 +1,16 @@
+title: ADR 007 Milestone 4 Peer Mesh and Profile Policy
+tags: Acord Decisions Federation Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Accepted project-owner decision. Canonical record: `docs/decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md`.
+
+!! Decision
+Milestone 4 uses a bounded transitive peer mesh seeded by operator-provided addresses. Peers exchange signed descriptors; local policy and resource caps govern validation and automatic dialing. No seed is a central authority. Cross-server joins require active home accounts, communities can close new remote admission, communities use home-profile snapshots, and opening a profile triggers refresh.
+
+!! Related
+- [[Milestone 4 Plan]]
+- [[Server Descriptor v1]]
+- [[Federation v1]]
+- [[Cross-Server Membership v1]]
+- [[Federated Community Client API v1]]

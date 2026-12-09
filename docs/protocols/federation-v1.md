@@ -1,6 +1,6 @@
 # Acord Federation v1
 
-- **Status:** Proposed Milestone 4 contract; requires review before implementation
+- **Status:** Normative Milestone 4 implementation contract; topology decision recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md)
 - **Version:** 1 (`/acord/federation/1.0.0`)
 - **Participants:** Independently operated Acord servers
 - **Related:** [server identity and handshake v1](server-identity-and-handshake-v1.md), [server descriptor v1](server-descriptor-v1.md), [cross-server membership v1](cross-server-membership-v1.md), [user identity v1](user-identity-v1.md)
@@ -9,7 +9,7 @@
 
 Federation v1 is a bounded server-to-server request/response protocol over a libp2p TCP connection. It authenticates the remote Acord server using the existing peer handshake before federation operations. The community server remains authoritative for community membership, roles, channels and messages. A user's home server remains authoritative for its local account and profile. Federation does not make either server globally trusted.
 
-V1 supports signed server descriptor retrieval and public home-profile lookup, including normalized avatar bytes. It does not replicate community message history, provide store-and-forward queues, create home-server accounts, migrate identities, carry direct messages, or implement a DHT. Community clients connect directly to the community server. Durable federation delivery and broad retry guarantees remain Milestone 5 work.
+V1 supports bounded peer exchange of signed server descriptors, signed descriptor retrieval and public home-profile lookup, including normalized avatar bytes. It does not replicate community message history, provide store-and-forward queues, create home-server accounts, migrate identities, carry direct messages, or implement a DHT. Community clients connect directly to the community server. Durable federation delivery and broad retry guarantees remain Milestone 5 work.
 
 ## 2. Transport and session state
 
@@ -33,9 +33,27 @@ Error    = [3, request_id, error_code, retry_after_ms]
 
 ### 3.1 `descriptor.get`
 
-Request payload is CBOR null. Response payload is `[descriptor_payload_bytes, descriptor_signature_bytes]` as defined in [server descriptor v1](server-descriptor-v1.md). The response MUST describe the authenticated responding server. A server unable to produce a currently valid descriptor returns error `unavailable`.
+Request payload is CBOR null. Response payload is `[descriptor_payload_bytes, descriptor_signature_bytes]` as defined in [server descriptor v1](server-descriptor-v1.md). The response MUST describe the authenticated responding server. A server unable to produce a currently valid descriptor returns error `unavailable`. A connected peer SHOULD refresh the cached descriptor during the final 24 hours before expiry; failure does not invalidate the current connection or cached descriptor before expiry.
 
-### 3.2 `user.profile.get`
+### 3.2 `peer.list`
+
+Request payload is exactly `[limit]`, where `limit` is an unsigned integer from 1 through 32. The response payload is an array containing zero through `limit` entries, sorted by `server_id` byte order. Each entry is exactly `[descriptor_payload_bytes, descriptor_signature_bytes]` as defined in server descriptor v1.
+
+The responder MUST return only currently valid descriptors for peers to which it has an active authenticated connection and which it is willing to introduce. It MUST NOT include the requesting server, duplicate server IDs, expired descriptors, descriptors whose signature/identity/sequence validation failed, or private operator configuration. The responder MUST NOT claim that listed peers endorse or trust one another. The receiver MUST validate every entry independently, persist accepted sequence high-water marks before use, deduplicate by `server_id`, and apply local denylist, route policy and resource limits. A peer introduction is not permission to access protected application data.
+
+The exchange is pull-based: a server MUST request `peer.list` after authenticating a newly learned peer when local policy enables peer exchange, and MAY refresh it no more than once per authenticated peer per 10 minutes. A peer MAY return an empty list. There is no completeness guarantee, global ordering, durable announcement or guarantee that an introduced endpoint is reachable. Implementations MUST NOT forward an unvalidated descriptor. Newly received peers MUST NOT be queried for further peer lists until authenticated by handshake v1. A descriptor learned from an introduction becomes eligible for re-introduction only after the responder itself authenticates a connection to that server; this gives peers control over onward disclosure while permitting transitive mesh growth.
+
+### 3.3 Peer mesh policy and state
+
+The default M4 policy enables outbound peer exchange and automatic outbound dialing of verified, previously unknown descriptors. An operator MAY disable either behavior and MAY deny specific `server_id` values or endpoint routes. Inbound peer handshake admission follows handshake v1 (open unless local policy denies); successful handshake grants no access to community or account data. Federation operations still require the authenticated peer and their own authorization/rate limits.
+
+The mesh is a bounded partial mesh. Per process defaults are at most 32 established Acord peer connections, at most 8 active federation streams to one server, 2 simultaneous discovery dials, and 10 new discovery dials per minute. At most 256 non-connected peer descriptors and 4,096 descriptor high-water records are retained. Implementations MUST retain sequence/digest high-water marks for accepted descriptors across restart and descriptor-cache eviction; they MUST refuse additional previously unseen descriptors when the configured high-water capacity is reached rather than evicting a security floor. Operators may configure stricter limits but MUST NOT exceed 32 active Acord peers, 8 streams per peer, 2 concurrent discovery dials, 10 discovery dials/minute or 4,096 high-water records in v1. A local connection explicitly configured as a seed is not counted against the discovery-dial rate, but remains subject to total connection and stream caps.
+
+On receipt of an otherwise valid descriptor, the receiver MUST persist its high-water mark, then either place it in a bounded dial queue or mark it ineligible due to local policy/capacity. Duplicate descriptors do not create duplicate dials. Queue overflow MUST discard the newest candidate without affecting already established connections. A discovery dial MUST use an advertised endpoint only after route-policy validation, authenticate with handshake v1, and verify that the handshake `server_id` matches the descriptor. Failure MUST NOT cause fallback to a forbidden route. Failed candidates use bounded backoff; no candidate is dialed more than once per minute or more than five times per hour. A descriptor source never receives a privileged priority over other authenticated peers.
+
+An operator-supplied seed is only an initial route. A fresh node with no reachable seed or manually supplied peer cannot discover the network; once descriptors have been learned and persisted, the node can reconnect directly to cached peers without a central service. After local readiness, the node MAY start bounded background dials to unexpired cached descriptors when auto-connect is enabled; discovery failure does not make the server unready. Peers need not maintain permanent connections to all known nodes. Peer lists disclose network relationships and endpoints to authenticated Acord peers; deployments that do not want that disclosure MUST disable peer exchange.
+
+### 3.4 `user.profile.get`
 
 Request payload is exactly `[user_id, nonce]`, where `user_id` is a canonical `acord:usr1:` identifier and `nonce` is 32 fresh random bytes. The responding server MUST return data only for an active account whose local home server is itself. Unknown or disabled accounts return the same error `not_found`.
 
@@ -89,7 +107,8 @@ Error codes are fixed:
 | 4 | `not_found` | User is unknown or disabled; do not disclose which. |
 | 5 | `rate_limited` | Retry only after `retry_after_ms`; otherwise null. |
 | 6 | `unavailable` | Temporary local service failure; retry with bounded backoff. |
-| 7 | `internal` | Unexpected failure; do not expose internal details. |
+| 7 | `resource_limit` | The responder cannot service this request because its connection/stream or local processing capacity is full; do not retry unchanged until capacity is available. Descriptor capacity reached while receiving a peer list is handled locally by the receiver and is not reported to the remote peer. |
+| 8 | `internal` | Unexpected failure; do not expose internal details. |
 
 An unknown code, malformed Error, mismatched request ID, unexpected message type or second response closes the stream. Local diagnostics MUST distinguish timeout, disconnect, peer identity failure, remote error and invalid signed payload.
 
@@ -99,6 +118,8 @@ V1 profile reads are idempotent and do not have durable acknowledgements or repl
 
 - Maximum frame: 2 MiB; maximum descriptor payload: 16 KiB; maximum profile metadata payload: 16 KiB; maximum normalized avatar: 1 MiB.
 - Maximum concurrent profile lookups per remote server: 8; maximum requests per authenticated peer: 60/minute by default.
+- `peer.list` is limited to 7 requests per authenticated peer in any rolling hour (initial request plus at most one refresh per 10 minutes). Its response is at most 32 descriptors and at most 512 KiB encoded total. The requester MUST ignore entries beyond its own cache/high-water limits and MUST NOT partially accept one descriptor.
+- Peer descriptor cache, high-water state, active connection and dial limits are specified in Section 3.3. A process MUST expose capacity rejection distinctly in local diagnostics.
 - Maximum decoded CBOR nesting depth: 8; arrays: 64 items; maps are not used in v1 wire messages.
 - Implementations MUST reject oversized lengths before allocating, MUST close slow streams at the deadline, and MUST limit cached profile count/bytes according to local policy.
 - Log request operation, remote `server_id`, error category and duration. Do not log profile bio, avatar bytes, signatures, nonces, private keys or message content.
@@ -111,4 +132,4 @@ The secure transport and handshake authenticate the server-to-server connection.
 
 ## 7. Conformance
 
-Independent implementations MUST share fixtures for descriptor request/response, profile lookup with and without avatar, exact canonical bytes and valid signatures. Positive descriptor and no-avatar profile signatures are in [`milestone-4-v1.json`](test-vectors/milestone-4-v1.json); the reference validation time is Unix second `1700000001`. Negative cases MUST cover wrong response server/key, unknown/disabled account, wrong user-key/ID pair, nonce mismatch/replay, expired/future profile, bad signature, mismatched avatar digest/media type, oversized avatar/frame, unsupported operation, malformed CBOR, request-ID mismatch, timeout, duplicate request and rate limiting. Test keys and profiles MUST be explicitly marked as public test data.
+Independent implementations MUST share fixtures for descriptor request/response, peer-list valid/invalid entries, profile lookup with and without avatar, exact canonical bytes and valid signatures. Positive peer-list request, nonempty response and empty response CBOR are in [`milestone-4-v1.json`](test-vectors/milestone-4-v1.json); positive descriptor and no-avatar profile signatures are in the same fixture. The reference validation time is Unix second `1700000001`. Negative cases MUST cover wrong response server/key, unknown/disabled account, wrong user-key/ID pair, nonce mismatch/replay, expired/future profile, bad signature, mismatched avatar digest/media type, oversized avatar/frame, unsupported operation, malformed CBOR, request-ID mismatch, timeout, duplicate request, peer-list duplicate/self/expired/invalid descriptor, route-policy denial, capacity exhaustion, repeated peer introduction/dial and rate limiting. Test keys and profiles MUST be explicitly marked as public test data.

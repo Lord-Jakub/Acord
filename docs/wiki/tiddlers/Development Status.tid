@@ -2,4 +2,4 @@ title: Development Status
 tags: Acord Development
 type: text/vnd.tiddlywiki
 
-Milestones 0–2 are complete for the supported Linux development profile. Milestone 3 implementation is underway. The canonical status, test results and next work are maintained in `docs/development/STATUS.md`; use [[Milestone 3 Status]] for the client and API implementation map.
+Milestones 0–3 are implemented for the documented Linux profile; Milestone 4 contracts and topology decisions are complete, with implementation next. The canonical status, test results and next work are maintained in `docs/development/STATUS.md`; use [[Milestone 4 Plan]] for the next implementation sequence.

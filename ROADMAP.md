@@ -88,18 +88,18 @@ This is the first user-facing prototype. Do not delay it for global discovery, T
 
 **Goal:** Prove that the base protocols and user experience work across independently operated servers.
 
-**Detailed plan and proposed contracts:** [Milestone 4 plan](docs/development/MILESTONE-4-PLAN.md), [server descriptor](docs/protocols/server-descriptor-v1.md), [federation](docs/protocols/federation-v1.md), [cross-server membership](docs/protocols/cross-server-membership-v1.md), and [federated community client API](docs/protocols/federated-community-v1.md).
+**Detailed plan and implementation contracts:** [Milestone 4 plan](docs/development/MILESTONE-4-PLAN.md), [ADR-007](docs/decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md), [server descriptor](docs/protocols/server-descriptor-v1.md), [federation](docs/protocols/federation-v1.md), [cross-server membership](docs/protocols/cross-server-membership-v1.md), and [federated community client API](docs/protocols/federated-community-v1.md).
 
 Work:
-- Specify the minimum server descriptor, configured-peer, federation, cross-server membership and community-message contracts.
-- Use explicit bootstrap peers or exchanged descriptors; do not require a public DHT or central service.
+- Implement the specified server descriptor, bounded transitive peer-exchange mesh, federation, cross-server membership and community-message contracts.
+- Use operator-supplied seed peers only for initial reachability; verify introduced descriptors and apply local policy before bounded automatic dialing. Do not require a public DHT or central service.
 - Connect two server instances and let a user keep one home identity while joining and participating in a community hosted by the other server.
 - Extend the client to connect to the community server while preserving home-server identity ownership.
 - Show each message author's profile avatar in the conversation; clicking the author's name or avatar opens their profile details, including when that user belongs to another server.
 - Keep initial federation behavior intentionally small; document delivery and availability limitations instead of implying production reliability.
 
 Exit criteria:
-- Two independently configured servers authenticate and exchange the signed descriptor and public home-profile data needed by the prototype.
+- Three independent servers demonstrate transitive peer exchange; two independently operated servers authenticate and exchange the signed descriptor and public home-profile data needed by the client journey.
 - A user from Server A can join a community on Server B and send/read messages there using the same identity.
 - The whole journey is reproducible locally without public internet services.
 
@@ -138,8 +138,7 @@ Exit criteria:
 **Goal:** Make servers discoverable and reachable under real-world network conditions without a mandatory central directory.
 
 Work:
-- Specify signed server descriptors, endpoint updates, sequence numbers, expiry and stale-record handling.
-- Add multiple bootstrap sources, then decentralized discovery if its trust and abuse model is justified.
+- Add multiple bootstrap sources and evaluate DHT-based discovery if its trust and abuse model is justified; Milestone 4 already specifies signed descriptors and bounded peer exchange.
 - Add NAT traversal and relay fallback with explicit route policy.
 - Ensure forbidden transports are never selected as fallback.
 

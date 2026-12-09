@@ -3,10 +3,10 @@ tags: Acord Architecture Operations Configuration
 type: text/vnd.tiddlywiki
 
 !! Status
-Config v3, client API listener and initial community initialization are implemented. The stopped-server `community set-owner` command is implemented. Avatar routes and some other contract details remain incomplete; see [[Milestone 3 Status]].
+Config v3, client API listener, initial community initialization and stopped-server `community set-owner` command are implemented. Config v4 peer-exchange controls are specified for Milestone 4 and are not implemented yet.
 
 !! Responsibility
-Defines the client API listener, message limit, community name, web origins, HTTPS reverse-proxy assumptions and local command to claim initial community ownership.
+Defines config v3/v4, client API listener, message limit, community name, web origins, peer-exchange controls, HTTPS reverse-proxy assumptions and local command to claim initial community ownership.
 
 !! Canonical source
 `docs/architecture/server-client-api-v1.md`
@@ -15,4 +15,5 @@ Defines the client API listener, message limit, community name, web origins, HTT
 - [[Server Process Contract]]
 - [[Client Server API v1]]
 - [[Milestone 3 System Design]]
+- [[ADR 007 Milestone 4 Peer Mesh and Profile Policy]]
 - `docs/development/CLIENT-SETUP.md`

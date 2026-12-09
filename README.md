@@ -2,7 +2,7 @@
 
 **Project:** A³cord  
 **Public name:** Acord  
-**Status:** Milestones 0–2 complete; Milestone 2 provides the user identity and SQLite account foundation. Milestone 3 adds Wails v3 desktop and self-hostable web clients with local key custody and account API.
+**Status:** Milestones 0–3 implemented for the documented Linux profile; Milestone 4 contracts are ready for the two-server implementation.
 **Document set version:** 0.2
 
 Acord is a proposed decentralized, federated communication platform inspired by Discord. People should be able to operate independent servers; users should control portable cryptographic identities; and communities should manage their own membership, content and moderation without a central authority.
@@ -31,7 +31,7 @@ The repository includes an operable single-server process, recoverable server id
 
 ## Decision status
 
-The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage (ADR-005), the prototype-first product sequence (ADR-003), and the Wails v3 desktop/shared web client direction (ADR-006). Server identity is specified in `docs/protocols/server-identity-and-handshake-v1.md`; the accepted user identity and registration core is specified in `docs/protocols/user-identity-v1.md` and ADR-004. The initial SQLite account schema and migration contract is specified in `docs/architecture/user-storage-sqlite-v1.md`. Discovery records and federation migration semantics remain open until their roadmap phase.
+The project owner has selected Go/libp2p (ADR-001), SQLite for prototype storage (ADR-005), the prototype-first product sequence (ADR-003), the Wails v3 desktop/shared web client direction (ADR-006), and the Milestone 4 peer mesh/profile policy (ADR-007). Server identity is specified in `docs/protocols/server-identity-and-handshake-v1.md`; the accepted user identity and registration core is specified in `docs/protocols/user-identity-v1.md` and ADR-004. Milestone 4 specifies bounded peer discovery; DHT records, public bootstrap infrastructure and federation migration semantics remain for later roadmap phases.
 
 ## Development quick start
 

@@ -2,4 +2,4 @@ title: Server Descriptor v1
 tags: Acord Protocol Federation Discovery
 type: text/vnd.tiddlywiki
 
-Canonical proposed contract: `docs/protocols/server-descriptor-v1.md`. Defines the root-key-signed server ID, endpoint list, capabilities, freshness and monotonic sequence used between already-known peers. Milestone 4 starts from operator-configured bootstrap peers or descriptors exchanged over authenticated peers; this is not a DHT or global server directory. Test fixture: `docs/protocols/test-vectors/milestone-4-v1.json`. See [[Federation v1]] and [[Milestone 4 Plan]]. Status: proposed.
+Canonical implementation contract: `docs/protocols/server-descriptor-v1.md`. Defines the root-key-signed server ID, endpoint list, capabilities, freshness and monotonic sequence exchanged through a bounded partial mesh. Milestone 4 starts from operator seed peers and learns authenticated neighbors; this is not a DHT or global directory. Test fixture: `docs/protocols/test-vectors/milestone-4-v1.json`. See [[Federation v1]], [[ADR 007 Milestone 4 Peer Mesh and Profile Policy]] and [[Milestone 4 Plan]]. Status: specified, not implemented.

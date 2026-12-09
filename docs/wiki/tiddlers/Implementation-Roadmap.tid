@@ -3,13 +3,13 @@ tags: Acord Project Roadmap
 type: text/vnd.tiddlywiki
 
 !! Status
-Canonical implementation sequence; Milestones 0–2 are complete. Milestone 2 delivered the backend identity/storage foundation. [[Milestone 2 Completion Review]] records the owner's scope decision: durable client key custody, remote account API/sessions and avatars belong to Milestone 3. [[ADR 006 Go Desktop and Self-Hostable Web Client]] records the Wails v3 desktop and web distribution decisions. [[User Identity Profile]], [[User Account Service]] and [[User Account Storage on SQLite v1]] cover the implemented core.
+Canonical implementation sequence; Milestones 0–3 are implemented. Milestone 2 delivered the backend identity/storage foundation. [[ADR 006 Go Desktop and Self-Hostable Web Client]] records the Wails v3 desktop and web distribution decisions. [[User Identity Profile]], [[User Account Service]] and [[User Account Storage on SQLite v1]] cover the implemented core.
 
 !! Milestone 3
 See [[Milestone 3 Plan]] for the proposed client/API systems, tools, implementation sequence and owner decisions.
 
 !! Next — Milestone 4
-The [[Milestone 4 Prototype]] adds cross-server communities and messaging. Its client work includes showing profile avatars in chat and opening a user's profile by clicking their name or avatar. The canonical scope is in `ROADMAP.md`.
+The [[Milestone 4 Prototype]] adds cross-server communities, the bounded peer mesh and messaging. Its client work includes showing profile avatars in chat and refreshing a user's profile when their name/avatar is clicked. [[ADR 007 Milestone 4 Peer Mesh and Profile Policy]] records the selected topology and profile decisions; the canonical scope is in `ROADMAP.md`.
 
 !! Milestones
 0. Repository and engineering foundation.
