@@ -78,6 +78,7 @@ The protocol drafts recommend defaults but label them as unaccepted proposals:
 
 - Whether M4 requires every participant to have an active home-server account attestation, or permits local-only/self-hosted identities.
 - Whether the community displays the home profile snapshot only, or supports a community-specific display-name/avatar override.
+- How often the community refreshes remote profiles and how stale profile snapshots are shown. Draft default: fetch at join and on explicit profile open; do not promise live synchronization.
 - Which descriptor-source trust policy determines which authenticated peers may be queried/connected automatically.
 
 The first implementation should use only explicit operator-configured seed peers for server federation; the client still asks the user to select or enter the community endpoint. A user-facing bootstrap list with automatic community connections, decentralized discovery and resilient reachability are later Milestone 7 work.
