@@ -1,0 +1,5 @@
+title: Client Identity Vault
+tags: Acord Code Module Client Storage Identity
+type: text/vnd.tiddlywiki
+
+`internal/clientvault` implements portable passphrase encryption and identity-derived cache encryption. `client/identitywasm` exposes the existing Go identity and vault logic to the shared frontend; private key operations remain inside WASM. Canonical storage rules and fixture: [[Client Local Storage v1]]. Tests: `go test ./internal/clientvault ./internal/useridentity`; WASM build: `GOOS=js GOARCH=wasm go build ./client/identitywasm`. The shared browser-backed client stores vault/cache bytes in IndexedDB; bearer tokens are memory-only. Status: vault export/import and bounded encrypted message cache are implemented. The specified native desktop private-file adapter is not yet implemented; desktop currently uses its WebView's IndexedDB storage.

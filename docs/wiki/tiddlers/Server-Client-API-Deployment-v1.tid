@@ -3,7 +3,7 @@ tags: Acord Architecture Operations Configuration
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed config v3 and operator contract for Milestone 3; not implemented.
+Config v3, client API listener and initial community initialization are implemented. The stopped-server `community set-owner` command is implemented. Avatar routes and some other contract details remain incomplete; see [[Milestone 3 Status]].
 
 !! Responsibility
 Defines the client API listener, message limit, community name, web origins, HTTPS reverse-proxy assumptions and local command to claim initial community ownership.
@@ -15,3 +15,4 @@ Defines the client API listener, message limit, community name, web origins, HTT
 - [[Server Process Contract]]
 - [[Client Server API v1]]
 - [[Milestone 3 System Design]]
+- `docs/development/CLIENT-SETUP.md`

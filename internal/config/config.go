@@ -1,4 +1,4 @@
-// Package config loads and validates the v1/v2 server configuration contracts.
+// Package config loads and validates the versioned server configuration contracts.
 package config
 
 import (
@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/jsonstrict"
@@ -31,6 +33,18 @@ type Config struct {
 	Registration struct {
 		Mode string `json:"mode"`
 	} `json:"registration"`
+	ClientAPI struct {
+		ListenAddress string `json:"listen_address"`
+	} `json:"client_api"`
+	Community struct {
+		DisplayName string `json:"display_name"`
+	} `json:"community"`
+	Messages struct {
+		MaxBodyBytes int `json:"max_body_bytes"`
+	} `json:"messages"`
+	Web struct {
+		AllowedOrigins []string `json:"allowed_origins"`
+	} `json:"web"`
 	Network struct {
 		ListenMultiaddrs []string `json:"listen_multiaddrs"`
 		BootstrapPeers   []string `json:"bootstrap_peers"`
@@ -96,7 +110,7 @@ func Load(path string) (Config, error) {
 		return filepath.Clean(p)
 	}
 	c.Identity.KeystorePath = resolve(c.Identity.KeystorePath)
-	if c.ConfigVersion == 2 {
+	if c.ConfigVersion >= 2 {
 		c.Storage.DatabasePath = resolve(c.Storage.DatabasePath)
 	}
 	if c.Network.PeerStatePath == "" {
@@ -109,8 +123,8 @@ func Load(path string) (Config, error) {
 
 // Validate applies v1 defaults and checks all configured values.
 func (c *Config) Validate() error {
-	if c.ConfigVersion != 1 && c.ConfigVersion != 2 {
-		return errors.New("config_version must equal 1 or 2")
+	if c.ConfigVersion != 1 && c.ConfigVersion != 2 && c.ConfigVersion != 3 {
+		return errors.New("config_version must equal 1, 2, or 3")
 	}
 	if strings.TrimSpace(c.Identity.KeystorePath) == "" {
 		return errors.New("identity.keystore_path is required")
@@ -128,6 +142,44 @@ func (c *Config) Validate() error {
 		}
 		if c.Registration.Mode != "open" && c.Registration.Mode != "closed" {
 			return errors.New("registration.mode must be open or closed")
+		}
+	}
+	if c.ConfigVersion < 3 {
+		if c.ClientAPI.ListenAddress != "" || c.Community.DisplayName != "" || c.Messages.MaxBodyBytes != 0 || c.Web.AllowedOrigins != nil {
+			return errors.New("client_api, community, messages, and web fields require config_version 3")
+		}
+	} else {
+		if c.ClientAPI.ListenAddress == "" {
+			c.ClientAPI.ListenAddress = "127.0.0.1:8082"
+		}
+		host, port, err := net.SplitHostPort(c.ClientAPI.ListenAddress)
+		if err != nil || host == "" {
+			return errors.New("client_api.listen_address must be host:port")
+		}
+		portNumber, err := strconv.Atoi(port)
+		if err != nil || portNumber < 0 || portNumber > 65535 {
+			return errors.New("client_api.listen_address port must be between 0 and 65535")
+		}
+		if c.Community.DisplayName == "" {
+			c.Community.DisplayName = "Acord Community"
+		}
+		if !utf8.ValidString(c.Community.DisplayName) || len(c.Community.DisplayName) > 128 || hasControl(c.Community.DisplayName) {
+			return errors.New("community.display_name must be 1 through 128 UTF-8 bytes without control characters")
+		}
+		if c.Messages.MaxBodyBytes == 0 {
+			c.Messages.MaxBodyBytes = 1 << 20
+		}
+		if c.Messages.MaxBodyBytes < 1 || c.Messages.MaxBodyBytes > 16<<20 {
+			return errors.New("messages.max_body_bytes must be between 1 and 16 MiB")
+		}
+		if c.Web.AllowedOrigins == nil {
+			c.Web.AllowedOrigins = []string{"*"}
+		}
+		if len(c.Web.AllowedOrigins) < 1 || len(c.Web.AllowedOrigins) > 128 {
+			return errors.New("web.allowed_origins must contain 1 through 128 origins")
+		}
+		if err := validateOrigins(c.Web.AllowedOrigins); err != nil {
+			return err
 		}
 	}
 	if c.Network.ListenMultiaddrs == nil {
@@ -211,6 +263,36 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("duplicate pinned server ID %q", p.ServerID)
 		}
 		seen[p.ServerID] = true
+	}
+	return nil
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func validateOrigins(origins []string) error {
+	seen := make(map[string]bool, len(origins))
+	for _, origin := range origins {
+		if origin == "*" {
+			if len(origins) != 1 {
+				return errors.New("web.allowed_origins wildcard must be the sole entry")
+			}
+			continue
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("invalid web origin %q", origin)
+		}
+		if seen[origin] {
+			return fmt.Errorf("duplicate web origin %q", origin)
+		}
+		seen[origin] = true
 	}
 	return nil
 }

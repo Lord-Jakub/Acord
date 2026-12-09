@@ -1,6 +1,6 @@
 # Milestone 3 Plan — Usable Single-Server Client
 
-**Status:** Owner-approved product plan; Wails v3 selected. Linux is the initial target; a short feasibility spike will validate packaging and Go identity reuse before full implementation.
+**Status:** Owner-approved product plan; implementation in progress. Wails v3.1.0 is pinned; the shared Svelte client and Go identity WebAssembly build are working on Linux. See [development status](STATUS.md) for implemented scope and remaining work.
 **Goal:** Two people can create or recover a user identity, register/login to one Acord server, join its initial community, and exchange persistent channel messages through a usable client.
 
 **Visual direction:** The client UI should be strongly inspired by Discord's familiar navigation and conversation layout: a server/community rail, channel list, central message timeline and composer, with profile/member details where useful. Use Acord's own name, icons, colors and assets; do not copy Discord branding or artwork.

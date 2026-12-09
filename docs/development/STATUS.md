@@ -1,8 +1,8 @@
 # Development Status
 
 **Last updated:** 2026-12-09
-**Status:** Milestones 0–2 complete for the documented Linux development profile. Milestone 3 product decisions and implementation contracts are documented; implementation has not started.
-**Validation:** `GOCACHE=/tmp/acord-go-cache make check` passed on Linux before the latest documentation-only edits. Identity vectors, SQLite migration/constraints/backup-restore and config v1/v2 were covered. Latest source wiki validation checked 27 tiddlers and 82 resolving links; `git diff --check` passed.
+**Status:** Milestones 0–2 complete for the documented Linux development profile. Milestone 3 is in progress: server-side API/storage and the shared desktop/web prototype are implemented; avatar workflows and full integration verification remain incomplete.
+**Validation:** `GOCACHE=/tmp/acord-go-cache make check` passes on Linux (full Go tests, vet and server build, including the localhost process test); `npm run check` and `npm run build` pass for the frontend; the identity WASM build runs as part of the frontend build; `GOCACHE=/tmp/acord-go-cache go build -tags production ./client/desktop` compiles the Linux Wails shell. `git diff --check` passes. A manual two-client journey and browser/Wails runtime session have not yet been performed.
 **Product sequence:** Prototype-first roadmap accepted in [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md). Complete user identity and a usable single-server client, then a two-server slice; concentrate broad hardening in Milestone 5.
 **Milestone 2 decisions:** SQLite is selected in [ADR-005](../decisions/ADR-005-sqlite-prototype-storage.md). User identity, recovery and local account semantics are specified in [user-identity-v1.md](../protocols/user-identity-v1.md) and accepted in ADR-004; the minimum durable schema and adapter behavior are specified in [user-storage-sqlite-v1.md](../architecture/user-storage-sqlite-v1.md).
 **Milestone 2 scope decision:** The project owner confirmed that the in-process identity/account service and SQLite persistence complete Milestone 2. Caller-managed recovery and in-memory key use are sufficient here. Durable client key storage, remote registration/login and sessions, and avatar transfer are Milestone 3 work. See the [completion review](MILESTONE-2-COMPLETION-REVIEW.md) and [ADR-004](../decisions/ADR-004-user-identity-and-account-model.md).
@@ -36,13 +36,13 @@
 
 ## Current milestone
 
-**Milestone 3 — Usable single-server desktop and web clients: specified; ready for feasibility spike and implementation.** Canonical proposed contracts cover HTTP/JSON and WebSocket API, auth/session lifecycle, communities/messages, avatar transfer, local vault/cache, SQLite migration 2, and config/owner operations. See [system design](../architecture/milestone-3-system-design.md), [M3 plan](MILESTONE-3-PLAN.md), and [ADR-006](../decisions/ADR-006-go-desktop-and-web-client.md). Decisions are complete; Wails v3 build/runtime and Go identity reuse remain engineering validation, not product blockers.
+**Milestone 3 — Usable single-server desktop and web clients: implementation in progress.** Implemented: config v3/API listener, SQLite schema v2 community/channel/message persistence, signed remote registration/login and in-memory sessions, profile editing, message edit/delete/history, live WebSocket events, encrypted identity vault/cache with LRU/size limits, Go WASM identity module, shared Discord-inspired Svelte client, static web build, Wails v3 Linux shell and stopped-server owner-claim command. Not complete: avatar transfer and full two-client restart/offline journey verification. The API/spec describe avatar behavior ahead of code; do not treat it as shipped. Build and operational guidance is in [Client Setup](CLIENT-SETUP.md); see also [system design](../architecture/milestone-3-system-design.md), [M3 plan](MILESTONE-3-PLAN.md), [ADR-006](../decisions/ADR-006-go-desktop-and-web-client.md).
 
 ## Recommended next work
 
-1. Run the Linux Wails v3 feasibility spike, pin a stable release, and choose native Go versus a separate web identity implementation based on published identity vectors.
-2. Begin implementation from the six linked Milestone 3 contracts in the system design, adding fixtures and tests before each boundary is wired. Broad reliability and production hardening remain Milestone 5.
-3. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives.
+1. Implement avatar upload/normalization/retrieval against the existing avatar contract.
+2. Finish multi-client registration/chat/edit/delete, restart persistence and offline-cache journey checks.
+3. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives. Broad reliability and production hardening remain Milestone 5.
 
 ## Open design work for later milestones
 

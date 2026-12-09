@@ -1,0 +1,28 @@
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "prepare:identity": "cd ../../.. && GOCACHE=/tmp/acord-go-cache GOOS=js GOARCH=wasm go build -o client/desktop/frontend/public/identity.wasm ./client/identitywasm && cp \"$(go env GOROOT)/lib/wasm/wasm_exec.js\" client/desktop/frontend/public/wasm_exec.js",
+    "predev": "npm run prepare:identity",
+    "prebuild": "npm run prepare:identity",
+    "prebuild:dev": "npm run prepare:identity",
+    "dev": "vite",
+    "build:dev": "vite build --minify false --mode development",
+    "build": "vite build --mode production",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@wailsio/runtime": "3.1.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "svelte": "^5.46.4",
+    "svelte-check": "^4.4.8",
+    "tslib": "^2.6.2",
+    "typescript": "^5.2.2",
+    "vite": "^8.2.4"
+  }
+}

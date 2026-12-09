@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Lord-Jakub/Acord/internal/community"
+	"github.com/Lord-Jakub/Acord/internal/messaging"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
 )
 
@@ -79,6 +81,39 @@ func TestOpenMigratesPersistsAndUsesWAL(t *testing.T) {
 	}
 	if loaded.Status != useraccount.Active {
 		t.Fatalf("default status = %q", loaded.Status)
+	}
+}
+
+func TestClaimCommunityOwnerIsFirstWriterOnly(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "private", "accounts.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.EnsureCommunity(ctx, "Acord"); err != nil {
+		t.Fatal(err)
+	}
+	alice, bob := testAccount("alice", 31), testAccount("bob", 32)
+	if err := store.Create(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+	communityID, err := store.ClaimCommunityOwner(ctx, alice.UserID)
+	if err != nil || communityID == "" {
+		t.Fatalf("claim owner = %q, %v", communityID, err)
+	}
+	if _, err := store.ClaimCommunityOwner(ctx, alice.UserID); err != nil {
+		t.Fatalf("repeat same claim: %v", err)
+	}
+	if _, err := store.ClaimCommunityOwner(ctx, bob.UserID); !errors.Is(err, community.ErrConflict) {
+		t.Fatalf("second owner claim = %v", err)
+	}
+	value, err := store.GetCommunity(ctx, alice.UserID)
+	if err != nil || value.MemberRole == nil || *value.MemberRole != community.RoleOwner {
+		t.Fatalf("owner role = %#v, %v", value.MemberRole, err)
 	}
 }
 
@@ -181,6 +216,79 @@ func TestConcurrentRegistrationsEnforceUsernameUniqueness(t *testing.T) {
 	}
 	if successes != 1 || conflicts != contenders-1 {
 		t.Fatalf("successes=%d conflicts=%d", successes, conflicts)
+	}
+}
+
+func TestCommunityMembershipAndMessageLifecycle(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "private", "accounts.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.EnsureCommunity(ctx, "Test Community"); err != nil {
+		t.Fatal(err)
+	}
+	first := testAccount("alice", 1)
+	second := testAccount("bob", 2)
+	if err := store.Create(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	communityView, err := store.GetCommunity(ctx, first.UserID)
+	if err != nil || communityView.DisplayName != "Test Community" || communityView.MemberRole == nil || *communityView.MemberRole != community.RoleMember {
+		t.Fatalf("community = %#v, err=%v", communityView, err)
+	}
+	channels, err := store.ListChannels(ctx, communityView.ID)
+	if err != nil || len(channels) != 1 || channels[0].Name != "general" {
+		t.Fatalf("channels = %#v, err=%v", channels, err)
+	}
+	created, firstTry, err := store.CreateMessage(ctx, channels[0].ID, first.UserID, "10000000-0000-4000-8000-000000000001", "hello", 1024)
+	if err != nil || !firstTry || created.Sequence != 1 {
+		t.Fatalf("created = %#v, first=%v, err=%v", created, firstTry, err)
+	}
+	retry, firstTry, err := store.CreateMessage(ctx, channels[0].ID, first.UserID, "10000000-0000-4000-8000-000000000001", "hello", 1024)
+	if err != nil || firstTry || retry.ID != created.ID || retry.Sequence != created.Sequence {
+		t.Fatalf("retry = %#v, first=%v, err=%v", retry, firstTry, err)
+	}
+	if _, _, err := store.CreateMessage(ctx, channels[0].ID, first.UserID, "10000000-0000-4000-8000-000000000001", "different", 1024); !errors.Is(err, messaging.ErrConflict) {
+		t.Fatalf("idempotency body mismatch = %v", err)
+	}
+	secondMessage, _, err := store.CreateMessage(ctx, channels[0].ID, second.UserID, "10000000-0000-4000-8000-000000000002", "second", 1024)
+	if err != nil || secondMessage.Sequence != 2 {
+		t.Fatalf("second message = %#v, err=%v", secondMessage, err)
+	}
+	page, err := store.ListMessages(ctx, channels[0].ID, 1, nil, nil)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Sequence != 2 || !page.HasMore {
+		t.Fatalf("latest page = %#v, err=%v", page, err)
+	}
+	after := int64(1)
+	page, err = store.ListMessages(ctx, channels[0].ID, 10, nil, &after)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Sequence != 2 || page.HasMore || page.NextSequence != 2 {
+		t.Fatalf("after page = %#v, err=%v", page, err)
+	}
+	edited, err := store.EditMessage(ctx, first.UserID, created.ID, 1, "updated", 1024)
+	if err != nil || edited.Revision != 2 || edited.EditedAtMS == nil || edited.Body == nil || *edited.Body != "updated" {
+		t.Fatalf("edited = %#v, err=%v", edited, err)
+	}
+	if _, err := store.EditMessage(ctx, first.UserID, created.ID, 1, "stale", 1024); !errors.Is(err, messaging.ErrConflict) {
+		t.Fatalf("stale edit = %v", err)
+	}
+	if err := store.DeleteMessage(ctx, first.UserID, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteMessage(ctx, first.UserID, created.ID); err != nil {
+		t.Fatalf("repeat delete = %v", err)
+	}
+	deleted, err := store.GetMessage(ctx, created.ID)
+	if err != nil || deleted.Body != nil || deleted.DeletedAtMS == nil || deleted.Revision != 3 {
+		t.Fatalf("deleted = %#v, err=%v", deleted, err)
+	}
+	var rawBody sql.NullString
+	if err := store.db.QueryRowContext(ctx, `SELECT body FROM messages WHERE message_id = ?`, created.ID).Scan(&rawBody); err != nil || rawBody.Valid {
+		t.Fatalf("deleted message body remains stored: %q, err=%v", rawBody.String, err)
 	}
 }
 

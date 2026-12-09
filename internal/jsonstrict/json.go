@@ -11,9 +11,19 @@ import (
 
 // Validate checks JSON syntax, rejects duplicate object keys and disallows null.
 func Validate(data []byte) error {
+	return validate(data, false)
+}
+
+// ValidateAllowNull checks syntax and duplicate object names while permitting
+// JSON null values for API fields whose contracts distinguish null from omit.
+func ValidateAllowNull(data []byte) error {
+	return validate(data, true)
+}
+
+func validate(data []byte, allowNull bool) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	if err := value(d); err != nil {
+	if err := value(d, allowNull); err != nil {
 		return err
 	}
 	if _, err := d.Token(); err != io.EOF {
@@ -21,14 +31,17 @@ func Validate(data []byte) error {
 	}
 	return nil
 }
-func value(d *json.Decoder) error {
+func value(d *json.Decoder, allowNull bool) error {
 	t, err := d.Token()
 	if err != nil {
 		return err
 	}
 	switch x := t.(type) {
 	case nil:
-		return fmt.Errorf("null values are not permitted")
+		if !allowNull {
+			return fmt.Errorf("null values are not permitted")
+		}
+		return nil
 	case json.Delim:
 		switch x {
 		case '{':
@@ -46,7 +59,7 @@ func value(d *json.Decoder) error {
 					return fmt.Errorf("duplicate object member %q", name)
 				}
 				seen[name] = true
-				if err := value(d); err != nil {
+				if err := value(d, allowNull); err != nil {
 					return err
 				}
 			}
@@ -54,7 +67,7 @@ func value(d *json.Decoder) error {
 			return err
 		case '[':
 			for d.More() {
-				if err := value(d); err != nil {
+				if err := value(d, allowNull); err != nil {
 					return err
 				}
 			}

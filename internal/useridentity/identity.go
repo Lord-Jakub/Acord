@@ -46,6 +46,7 @@ type Identity struct {
 	privateKey ed25519.PrivateKey
 	publicKey  ed25519.PublicKey
 	userID     string
+	entropy    []byte
 }
 
 // New creates a random v1 identity and returns its one-time 24-word recovery
@@ -73,8 +74,13 @@ func Restore(phrase string) (*Identity, error) {
 	if !canonicalMnemonic(phrase) || !bip39.IsMnemonicValid(phrase) {
 		return nil, errors.New("invalid v1 user recovery phrase")
 	}
+	entropy, err := bip39.EntropyFromMnemonic(phrase)
+	if err != nil {
+		return nil, errors.New("invalid v1 user recovery phrase")
+	}
 	seed, err := deriveSeed(phrase)
 	if err != nil {
+		clear(entropy)
 		return nil, err
 	}
 	defer clear(seed)
@@ -83,9 +89,22 @@ func Restore(phrase string) (*Identity, error) {
 	userID, err := UserID(public)
 	if err != nil {
 		clear(private)
+		clear(entropy)
 		return nil, err
 	}
-	return &Identity{privateKey: private, publicKey: public, userID: userID}, nil
+	return &Identity{privateKey: private, publicKey: public, userID: userID, entropy: entropy}, nil
+}
+
+// RestoreEntropy restores identity from the exact 32-byte BIP-39 entropy.
+func RestoreEntropy(entropy []byte) (*Identity, error) {
+	if len(entropy) != 32 {
+		return nil, errors.New("user identity entropy must be 32 bytes")
+	}
+	phrase, err := bip39.NewMnemonic(entropy)
+	if err != nil {
+		return nil, fmt.Errorf("encode user recovery phrase: %w", err)
+	}
+	return Restore(phrase)
 }
 
 func deriveSeed(phrase string) ([]byte, error) {
@@ -141,12 +160,17 @@ func (u *Identity) UserID() string { return u.userID }
 // PublicKey returns a copy of the raw Ed25519 public key.
 func (u *Identity) PublicKey() []byte { return append([]byte(nil), u.publicKey...) }
 
+// Entropy returns a copy for passphrase-encrypted local vault storage.
+func (u *Identity) Entropy() []byte { return append([]byte(nil), u.entropy...) }
+
 // Destroy clears the in-memory private key and makes future signing fail.
 func (u *Identity) Destroy() {
 	clear(u.privateKey)
 	u.privateKey = nil
 	clear(u.publicKey)
 	u.publicKey = nil
+	clear(u.entropy)
+	u.entropy = nil
 	u.userID = ""
 }
 
@@ -165,6 +189,7 @@ type RegistrationIntent struct {
 type UserChallenge struct {
 	ChallengeID         [16]byte
 	Nonce               [32]byte
+	RootPublicKey       []byte
 	ServerID            string
 	UserID              string
 	Purpose             string

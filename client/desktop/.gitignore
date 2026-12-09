@@ -1,0 +1,7 @@
+.task
+.wails
+bin
+frontend/dist
+frontend/node_modules
+frontend/public/identity.wasm
+frontend/public/wasm_exec.js

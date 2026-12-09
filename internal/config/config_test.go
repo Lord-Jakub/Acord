@@ -107,3 +107,48 @@ func TestConfigVersion2RequiresStorageAndValidRegistrationMode(t *testing.T) {
 		t.Fatal("accepted v2 field in v1 config")
 	}
 }
+
+func TestLoadConfigVersion3ClientAPIDefaultsAndPathResolution(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.json")
+	content := `{"config_version":3,"identity":{"keystore_path":"./server.key"},"storage":{"database_path":"./private/accounts.sqlite"}}`
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ConfigVersion != 3 || c.Storage.DatabasePath != filepath.Join(dir, "private/accounts.sqlite") || c.ClientAPI.ListenAddress != "127.0.0.1:8082" || c.Community.DisplayName != "Acord Community" || c.Messages.MaxBodyBytes != 1<<20 || len(c.Web.AllowedOrigins) != 1 || c.Web.AllowedOrigins[0] != "*" {
+		t.Fatalf("unexpected config defaults: %+v", c)
+	}
+}
+
+func TestConfigVersion3RejectsInvalidClientSettings(t *testing.T) {
+	for name, mutate := range map[string]func(*Config){
+		"invalid API address": func(c *Config) { c.ClientAPI.ListenAddress = "public" },
+		"oversized message":   func(c *Config) { c.Messages.MaxBodyBytes = 17 << 20 },
+		"wildcard with origin": func(c *Config) {
+			c.Web.AllowedOrigins = []string{"*", "https://example.test"}
+		},
+		"origin path":          func(c *Config) { c.Web.AllowedOrigins = []string{"https://example.test/path"} },
+		"control display name": func(c *Config) { c.Community.DisplayName = "Bad\nName" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := Config{ConfigVersion: 3}
+			c.Identity.KeystorePath = "server.key"
+			c.Storage.DatabasePath = "accounts.sqlite"
+			mutate(&c)
+			if err := c.Validate(); err == nil {
+				t.Fatal("accepted invalid client config")
+			}
+		})
+	}
+	legacy := Config{ConfigVersion: 2}
+	legacy.Identity.KeystorePath = "server.key"
+	legacy.Storage.DatabasePath = "accounts.sqlite"
+	legacy.ClientAPI.ListenAddress = "127.0.0.1:8082"
+	if err := legacy.Validate(); err == nil {
+		t.Fatal("accepted v3 client API fields in config v2")
+	}
+}

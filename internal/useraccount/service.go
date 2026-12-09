@@ -319,6 +319,7 @@ func (s *Service) issue(purpose, userID string, publicKey []byte, intent useride
 		}
 		challenge.ServerID = s.serverID
 		challenge.UserID = userID
+		challenge.RootPublicKey = append([]byte(nil), publicKey...)
 		challenge.Purpose = purpose
 		challenge.IssuedAt = issued
 		challenge.ExpiresAt = issued + 120

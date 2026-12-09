@@ -22,12 +22,16 @@ import (
 
 	libp2padapter "github.com/Lord-Jakub/Acord/internal/adapters/network/libp2p"
 	sqliteadapter "github.com/Lord-Jakub/Acord/internal/adapters/storage/sqlite"
+	"github.com/Lord-Jakub/Acord/internal/clientapi"
+	"github.com/Lord-Jakub/Acord/internal/community"
 	"github.com/Lord-Jakub/Acord/internal/config"
 	"github.com/Lord-Jakub/Acord/internal/identity"
+	"github.com/Lord-Jakub/Acord/internal/messaging"
 	"github.com/Lord-Jakub/Acord/internal/peerproto"
 	"github.com/Lord-Jakub/Acord/internal/peerstate"
 	"github.com/Lord-Jakub/Acord/internal/securefile"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
+	"github.com/Lord-Jakub/Acord/internal/useridentity"
 	"golang.org/x/term"
 )
 
@@ -78,6 +82,30 @@ func run(args []string) int {
 			return 4
 		}
 		return 0
+	case "community":
+		if len(args) < 2 || args[1] != "set-owner" {
+			return usageError("community requires set-owner")
+		}
+		values, help, err := parseOptions(args[2:], map[string]bool{"--config": true, "--user-id": true})
+		if help {
+			fmt.Fprintln(os.Stdout, "Usage: acord-server community set-owner --config PATH --user-id ID")
+			return 0
+		}
+		if err != nil {
+			return usageError(err.Error())
+		}
+		if values["--config"] == "" || values["--user-id"] == "" {
+			return usageError("--config and --user-id are required")
+		}
+		if err := communitySetOwner(values["--config"], values["--user-id"]); err != nil {
+			fmt.Fprintln(os.Stderr, "acord-server:", err)
+			var code exitError
+			if errors.As(err, &code) {
+				return code.code
+			}
+			return 4
+		}
+		return 0
 	case "run":
 		if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
 			fmt.Fprintln(os.Stdout, "Usage: acord-server run --config PATH [--identity-passphrase-file PATH]")
@@ -120,7 +148,31 @@ func usageError(message string) int {
 	return 2
 }
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: acord-server <command> [options]\n\nCommands:\n  identity init --keystore PATH\n  identity restore --keystore PATH\n  run --config PATH [--identity-passphrase-file PATH]")
+	fmt.Fprintln(w, "Usage: acord-server <command> [options]\n\nCommands:\n  identity init --keystore PATH\n  identity restore --keystore PATH\n  community set-owner --config PATH --user-id ID\n  run --config PATH [--identity-passphrase-file PATH]")
+}
+
+func communitySetOwner(configPath, userID string) error {
+	if err := useridentity.ValidateUserID(userID); err != nil {
+		return fmt.Errorf("invalid user ID: %w", err)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return exitError{2, err.Error()}
+	}
+	if cfg.ConfigVersion < 3 {
+		return exitError{2, "community owner command requires config version 3"}
+	}
+	store, err := sqliteadapter.Open(context.Background(), cfg.Storage.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("open user database (stop the server first): %w", err)
+	}
+	defer store.Close()
+	communityID, err := store.ClaimCommunityOwner(context.Background(), userID)
+	if err != nil {
+		return fmt.Errorf("claim community owner: %w", err)
+	}
+	fmt.Fprintf(os.Stdout, "Community owner set: %s %s\n", communityID, userID)
+	return nil
 }
 
 func parseOptions(args []string, allowed map[string]bool) (map[string]string, bool, error) {
@@ -346,13 +398,23 @@ func serve(configPath, passFile string) error {
 		_ = healthListener.Close()
 		return exitError{2, err.Error()}
 	}
-	if cfg.ConfigVersion == 2 {
+	var apiHTTP *http.Server
+	var apiErr chan error
+	var clientAPIHandler http.Handler
+	if cfg.ConfigVersion >= 2 {
 		accountStore, err := sqliteadapter.Open(ctx, cfg.Storage.DatabasePath)
 		if err != nil {
 			_ = healthListener.Close()
 			return exitError{4, fmt.Sprintf("initialize user database: %v", err)}
 		}
 		registrationOpen := cfg.Registration.Mode == "open"
+		if cfg.ConfigVersion >= 3 {
+			if err := accountStore.EnsureCommunity(ctx, cfg.Community.DisplayName); err != nil {
+				_ = accountStore.Close()
+				_ = healthListener.Close()
+				return exitError{4, fmt.Sprintf("initialize community: %v", err)}
+			}
+		}
 		accountService, err := useraccount.NewService(accountStore, secrets.RootSeed, registrationOpen, useraccount.Options{})
 		if err != nil {
 			_ = accountStore.Close()
@@ -365,6 +427,42 @@ func serve(configPath, passFile string) error {
 				slog.Error("close user database", "error", err)
 			}
 		}()
+		if cfg.ConfigVersion >= 3 {
+			communityService, err := community.NewService(accountStore)
+			if err != nil {
+				_ = healthListener.Close()
+				return exitError{4, err.Error()}
+			}
+			authorizer, err := clientapi.NewAuthorizer(accountStore, communityService)
+			if err != nil {
+				_ = healthListener.Close()
+				return exitError{4, err.Error()}
+			}
+			messageService, err := messaging.NewService(accountStore, authorizer, cfg.Messages.MaxBodyBytes)
+			if err != nil {
+				_ = healthListener.Close()
+				return exitError{4, err.Error()}
+			}
+			rootKey := ed25519.NewKeyFromSeed(secrets.RootSeed)
+			rootPublic := append([]byte(nil), rootKey[ed25519.SeedSize:]...)
+			clear(rootKey)
+			serverID, err := identity.ServerID(rootPublic)
+			if err != nil {
+				_ = healthListener.Close()
+				return exitError{4, err.Error()}
+			}
+			rootPublicForAPI := append(ed25519.PublicKey(nil), rootPublic...)
+			clear(rootPublic)
+			api, err := clientapi.New(clientapi.Options{Accounts: accountService, Communities: communityService, Messages: messageService,
+				ServerID: serverID, ServerRootPublic: rootPublicForAPI,
+				RegistrationMode: cfg.Registration.Mode, MessageMaxBytes: cfg.Messages.MaxBodyBytes, AllowedOrigins: cfg.Web.AllowedOrigins})
+			clear(rootPublicForAPI)
+			if err != nil {
+				_ = healthListener.Close()
+				return exitError{4, fmt.Sprintf("initialize client API: %v", err)}
+			}
+			clientAPIHandler = api.Handler()
+		}
 	}
 	node, err := libp2padapter.New(secrets.HostSeed)
 	if err != nil {
@@ -401,6 +499,17 @@ func serve(configPath, passFile string) error {
 		_ = healthListener.Close()
 		return exitError{4, fmt.Sprintf("bind network listeners: %v", err)}
 	}
+	if clientAPIHandler != nil {
+		apiListener, err := net.Listen("tcp", cfg.ClientAPI.ListenAddress)
+		if err != nil {
+			_ = node.Close()
+			_ = healthListener.Close()
+			return exitError{4, fmt.Sprintf("bind client API listener: %v", err)}
+		}
+		apiHTTP = &http.Server{Handler: clientAPIHandler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 16 << 10}
+		apiErr = make(chan error, 1)
+		go func() { apiErr <- apiHTTP.Serve(apiListener) }()
+	}
 	state.ready.Store(true)
 	slog.Info("Acord server started", "server_id", local.ServerID, "peer_id", peerID, "listen_multiaddrs", node.Addrs())
 	for _, addr := range cfg.Network.BootstrapPeers {
@@ -423,6 +532,13 @@ func serve(configPath, passFile string) error {
 		if err != nil {
 			slog.Error("binding renewal stopped", "error", err)
 		}
+	case err := <-apiErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			state.shutting.Store(true)
+			state.ready.Store(false)
+			_ = node.Close()
+			return exitError{4, fmt.Sprintf("client API listener stopped: %v", err)}
+		}
 	}
 	state.shutting.Store(true)
 	state.ready.Store(false)
@@ -442,6 +558,20 @@ func serve(configPath, passFile string) error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		slog.Warn("health listener shutdown failed", "error", err)
 		_ = httpServer.Close()
+	}
+	if apiHTTP != nil {
+		if err := apiHTTP.Shutdown(shutdownCtx); err != nil {
+			slog.Warn("client API shutdown failed", "error", err)
+			_ = apiHTTP.Close()
+		}
+		select {
+		case err := <-apiErr:
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Warn("client API close failed", "error", err)
+			}
+		case <-shutdownCtx.Done():
+			_ = apiHTTP.Close()
+		}
 	}
 	select {
 	case err := <-healthErr:
