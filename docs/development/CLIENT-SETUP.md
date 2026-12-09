@@ -26,13 +26,19 @@ The desktop shell embeds the built frontend. The Linux desktop stores the encryp
 
 ## Run a local server with the desktop client
 
-Create a config v3 file and server keystore first. From the repository root, run:
+From the repository root, run this with no arguments to create or reuse a local config, database and server identity under `$XDG_DATA_HOME/acord/local` (default: `~/.local/share/acord/local`):
+
+```sh
+./scripts/run-local-clients.sh
+```
+
+On first use, the script initializes an encrypted server identity. Save the recovery phrase it displays and choose a keystore passphrase. To use an existing server config instead, pass its path first; any remaining arguments are passed to the server:
 
 ```sh
 ./scripts/run-local-clients.sh /path/to/acord-v3.json --identity-passphrase-file /path/to/passphrase-file
 ```
 
-The script builds the Svelte/WebAssembly frontend when dependencies are available, compiles both Go binaries into `bin/`, runs the server with logs in the current terminal, and opens the Wails client in its own window. If `client/desktop/frontend/node_modules` is missing, it runs `npm ci`. Pass `--identity-passphrase-file` only if you already use a private passphrase file; otherwise the server prompts in the terminal. The file follows the server process contract: owner-only permissions and exact passphrase bytes without a trailing newline. Closing the desktop window or pressing Ctrl-C stops the local session.
+The script builds the Svelte/WebAssembly frontend when dependencies are available, compiles both Go binaries into `bin/`, runs the server with logs in the current terminal, and opens the Wails client in its own window. If `client/desktop/frontend/node_modules` is missing, it runs `npm ci`. For an existing config, pass `--identity-passphrase-file` if you use a private passphrase file; otherwise the server prompts in the terminal. The file follows the server process contract: owner-only permissions and exact passphrase bytes without a trailing newline. Closing the desktop window or pressing Ctrl-C stops the local session.
 
 ## Connect to a server
 

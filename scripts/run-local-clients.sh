@@ -7,32 +7,39 @@ binary_dir="$repo_dir/bin"
 server_binary="$binary_dir/acord-server"
 client_binary="$binary_dir/acord-client"
 go_cache_dir="${TMPDIR:-/tmp}/acord-go-cache"
+data_dir="${XDG_DATA_HOME:-${HOME:?HOME must be set}/.local/share}/acord/local"
+default_config="$data_dir/server.json"
 
 usage() {
-	cat >&2 <<'EOF'
-Usage: scripts/run-local-clients.sh CONFIG [SERVER OPTIONS...]
+	cat >&2 <<EOF
+Usage: scripts/run-local-clients.sh [CONFIG] [SERVER OPTIONS...]
 
-Builds the server and Linux desktop client, runs the server in this terminal,
-and opens the desktop client in its own window. SERVER OPTIONS are passed to
-`acord-server run` (for example, --identity-passphrase-file PATH).
+With no arguments, creates or reuses a local server under:
+  $default_config
+On first use it initializes an encrypted server identity interactively.
+An optional CONFIG path overrides that default. Remaining options are passed
+to acord-server run (for example, --identity-passphrase-file PATH).
 EOF
 }
 
-if (($# == 0)) || [[ "$1" == "-h" || "$1" == "--help" ]]; then
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 	usage
-	if (($# == 0)); then
-		exit 1
-	fi
 	exit 0
 fi
 
-config_path=$1
-shift
-if [[ ! -f "$config_path" ]]; then
-	printf 'Config file not found: %s\n' "$config_path" >&2
-	exit 2
+generated_config=false
+if (($# > 0)) && [[ "$1" != -* ]]; then
+	config_path=$1
+	shift
+	if [[ ! -f "$config_path" ]]; then
+		printf 'Config file not found: %s\n' "$config_path" >&2
+		exit 2
+	fi
+	config_path=$(cd -- "$(dirname -- "$config_path")" && printf '%s/%s\n' "$PWD" "$(basename -- "$config_path")")
+else
+	config_path=$default_config
+	generated_config=true
 fi
-config_path=$(cd -- "$(dirname -- "$config_path")" && printf '%s/%s\n' "$PWD" "$(basename -- "$config_path")")
 
 if ! command -v go >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
 	printf 'Go and npm are required.\n' >&2
@@ -50,6 +57,34 @@ npm --prefix "$frontend_dir" run build
 	GOCACHE="$go_cache_dir" go build -o "$server_binary" ./cmd/acord-server
 	GOCACHE="$go_cache_dir" go build -tags production -o "$client_binary" ./client/desktop
 )
+
+if [[ "$generated_config" == true ]]; then
+	mkdir -p "$data_dir/private"
+	chmod 700 "$data_dir" "$data_dir/private"
+	if [[ ! -e "$config_path" ]]; then
+		cat >"$config_path" <<'EOF'
+{
+  "config_version": 3,
+  "identity": {"keystore_path": "./server.key"},
+  "storage": {"database_path": "./private/accounts.sqlite"},
+  "registration": {"mode": "open"},
+  "client_api": {"listen_address": "127.0.0.1:8082"},
+  "community": {"display_name": "Acord Local"},
+  "messages": {"max_body_bytes": 1048576},
+  "web": {"allowed_origins": ["*"]},
+  "network": {"listen_multiaddrs": ["/ip4/127.0.0.1/tcp/0"], "bootstrap_peers": [], "peer_state_path": "./server.peers.json", "peer_policy": {"allowlist_server_ids": [], "denylist_server_ids": [], "pinned_peers": []}},
+  "health": {"listen_address": "127.0.0.1:8081"},
+  "logging": {"level": "info"},
+  "shutdown_timeout_seconds": 10
+}
+EOF
+		chmod 600 "$config_path"
+	fi
+	if [[ ! -e "$data_dir/server.key" ]]; then
+		printf 'Creating your local server identity. Save the recovery phrase shown by the next step.\n'
+		"$server_binary" identity init --keystore "$data_dir/server.key" < /dev/tty
+	fi
+fi
 
 server_pid=
 client_pid=
