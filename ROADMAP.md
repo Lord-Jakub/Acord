@@ -93,6 +93,7 @@ Work:
 - Use explicit bootstrap peers or exchanged descriptors; do not require a public DHT or central service.
 - Connect two server instances and let a user keep one home identity while joining and participating in a community hosted by the other server.
 - Extend the client to connect to the community server while preserving home-server identity ownership.
+- Show each message author's profile avatar in the conversation; clicking the author's name or avatar opens their profile details, including when that user belongs to another server.
 - Keep initial federation behavior intentionally small; document delivery and availability limitations instead of implying production reliability.
 
 Exit criteria:

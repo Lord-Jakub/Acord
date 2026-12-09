@@ -8,6 +8,9 @@ Canonical implementation sequence; Milestones 0–2 are complete. Milestone 2 de
 !! Milestone 3
 See [[Milestone 3 Plan]] for the proposed client/API systems, tools, implementation sequence and owner decisions.
 
+!! Next — Milestone 4
+The [[Milestone 4 Prototype]] adds cross-server communities and messaging. Its client work includes showing profile avatars in chat and opening a user's profile by clicking their name or avatar. The canonical scope is in `ROADMAP.md`.
+
 !! Milestones
 0. Repository and engineering foundation.
 1. Server process and network-node foundation.
