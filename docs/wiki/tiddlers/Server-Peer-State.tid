@@ -3,16 +3,16 @@ tags: Acord Code Module Networking Storage Security
 type: text/vnd.tiddlywiki
 
 !! Status
-Implemented for v1 rollback protection.
+Handshake v1 rollback protection and config v4 descriptor high-water/cache persistence are implemented. Config v4 startup migrates a valid v1 state file to the v2 descriptor-aware shape before network listeners open.
 
 !! Source
 `internal/peerstate`.
 
 !! Responsibility and invariants
-Loads and durably commits each remote `(server_id, transport_id)` high-water sequence and SHA-256 digest. It rejects rollback and equal-sequence equivocation before a handshake reports success. The file contains no secrets; deleting it resets rollback history.
+Loads and durably commits each remote `(server_id, transport_id)` high-water sequence and SHA-256 digest. It rejects rollback and equal-sequence equivocation before a handshake reports success. Config v4 additionally verifies signed descriptor bytes and stores the descriptor high-water and bounded cache atomically before endpoints can be used. Config v1–v3 use the v1 file; config v4 performs a one-way migration to v2 and legacy readers reject v2. The file contains no secrets; deleting it resets rollback history.
 
 !! Persistence boundary
-JSON v1 file, owner-only permissions, at most 10,000 sorted records and 2 MiB. Writes use same-directory temporary files, sync and atomic replacement through `internal/securefile`.
+JSON v1 is owner-only, at most 10,000 sorted records and 2 MiB. Config v4 uses JSON v2 (12 MiB), with at most 4,096 sorted descriptor high-water records and 256 cached signed descriptors; expired cache entries do not erase high-water marks. Writes use same-directory temporary files, sync and atomic replacement through `internal/securefile`.
 
 !! Tests and contracts
 `internal/peerstate/store_test.go`; normative format and lifecycle: `docs/architecture/server-process-v1.md`.

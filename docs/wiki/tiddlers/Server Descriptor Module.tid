@@ -1,0 +1,9 @@
+title: Server Descriptor Module
+tags: Acord Code Module Federation Security
+type: text/vnd.tiddlywiki
+
+`internal/serverdescriptor` creates and verifies server descriptor v1 payloads. It owns canonical CBOR encoding, root-key signatures, server-ID matching, freshness limits, capability ordering, and TCP multiaddress syntax. It does not own route policy, endpoint dialing, sequence persistence or peer trust; those belong to the network adapter, config and [[Server Peer State]].
+
+Public entry points: `Create` signs with a root seed; `Verify` checks exact payload bytes and signature against a caller-supplied Unix reference time. The root seed is never retained. Normative contract and fixture: `docs/protocols/server-descriptor-v1.md` and `docs/protocols/test-vectors/milestone-4-v1.json`. Test: `go test ./internal/serverdescriptor`. Status: implemented; adapter and peer-exchange integration remain pending.
+
+See [[Federation v1]], [[Server Descriptor v1]], [[Server Peer State]] and [[ADR 007 Milestone 4 Peer Mesh and Profile Policy]].

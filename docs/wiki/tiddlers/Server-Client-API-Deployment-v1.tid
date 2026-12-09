@@ -3,7 +3,7 @@ tags: Acord Architecture Operations Configuration
 type: text/vnd.tiddlywiki
 
 !! Status
-Config v3, client API listener, initial community initialization and stopped-server `community set-owner` command are implemented. Config v4 peer-exchange controls are specified for Milestone 4 and are not implemented yet.
+Config v3 and client API behavior remain implemented. Config v4 defaults/validation, pre-listener peer-state v1→v2 migration, and signed descriptor persistence are implemented. Bounded peer exchange and route-policy-aware dialing remain unimplemented.
 
 !! Responsibility
 Defines config v3/v4, client API listener, message limit, community name, web origins, peer-exchange controls, HTTPS reverse-proxy assumptions and local command to claim initial community ownership.

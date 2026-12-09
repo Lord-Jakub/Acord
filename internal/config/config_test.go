@@ -152,3 +152,45 @@ func TestConfigVersion3RejectsInvalidClientSettings(t *testing.T) {
 		t.Fatal("accepted v3 client API fields in config v2")
 	}
 }
+
+func TestConfigVersion4DefaultsAndValidatesFederationSettings(t *testing.T) {
+	c := Config{ConfigVersion: 4}
+	c.Identity.KeystorePath = "server.key"
+	c.Storage.DatabasePath = "accounts.sqlite"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Community.FederatedMembership != "open" || c.Network.PeerExchangeEnabled == nil || !*c.Network.PeerExchangeEnabled || c.Network.AutoConnectDiscoveredPeers == nil || !*c.Network.AutoConnectDiscoveredPeers || c.Network.AllowPrivatePeerRoutes {
+		t.Fatalf("unexpected config v4 defaults: %+v", c)
+	}
+	closed, off, on := false, false, true
+	c = Config{ConfigVersion: 4}
+	c.Identity.KeystorePath = "server.key"
+	c.Storage.DatabasePath = "accounts.sqlite"
+	c.Community.FederatedMembership = "closed"
+	c.Network.PeerExchangeEnabled = &off
+	c.Network.AutoConnectDiscoveredPeers = &closed
+	if err := c.Validate(); err != nil {
+		t.Fatalf("valid disabled federation controls: %v", err)
+	}
+	c.Network.AutoConnectDiscoveredPeers = &on
+	if err := c.Validate(); err == nil {
+		t.Fatal("allowed automatic dialing while peer exchange is disabled")
+	}
+	c.Network.PeerExchangeEnabled = nil
+	c.Network.AutoConnectDiscoveredPeers = nil
+	c.Community.FederatedMembership = "sometimes"
+	if err := c.Validate(); err == nil {
+		t.Fatal("accepted invalid federated membership policy")
+	}
+}
+
+func TestConfigV4FieldsAreRejectedInV3(t *testing.T) {
+	c := Config{ConfigVersion: 3}
+	c.Identity.KeystorePath = "server.key"
+	c.Storage.DatabasePath = "accounts.sqlite"
+	c.Network.PeerExchangeEnabled = new(bool)
+	if err := c.Validate(); err == nil {
+		t.Fatal("accepted v4 peer exchange setting in v3")
+	}
+}

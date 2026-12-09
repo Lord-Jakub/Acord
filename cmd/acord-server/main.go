@@ -393,7 +393,12 @@ func serve(configPath, passFile string) error {
 		return exitError{4, fmt.Sprintf("lock peer state: %v", err)}
 	}
 	defer peerLock.Close()
-	store, err := peerstate.Open(cfg.Network.PeerStatePath)
+	var store *peerstate.Store
+	if cfg.ConfigVersion >= 4 {
+		store, err = peerstate.OpenV2(cfg.Network.PeerStatePath)
+	} else {
+		store, err = peerstate.Open(cfg.Network.PeerStatePath)
+	}
 	if err != nil {
 		_ = healthListener.Close()
 		return exitError{2, err.Error()}

@@ -37,7 +37,8 @@ type Config struct {
 		ListenAddress string `json:"listen_address"`
 	} `json:"client_api"`
 	Community struct {
-		DisplayName string `json:"display_name"`
+		DisplayName         string `json:"display_name"`
+		FederatedMembership string `json:"federated_membership"`
 	} `json:"community"`
 	Messages struct {
 		MaxBodyBytes int `json:"max_body_bytes"`
@@ -46,10 +47,13 @@ type Config struct {
 		AllowedOrigins []string `json:"allowed_origins"`
 	} `json:"web"`
 	Network struct {
-		ListenMultiaddrs []string `json:"listen_multiaddrs"`
-		BootstrapPeers   []string `json:"bootstrap_peers"`
-		PeerStatePath    string   `json:"peer_state_path"`
-		PeerPolicy       struct {
+		ListenMultiaddrs           []string `json:"listen_multiaddrs"`
+		BootstrapPeers             []string `json:"bootstrap_peers"`
+		PeerStatePath              string   `json:"peer_state_path"`
+		PeerExchangeEnabled        *bool    `json:"peer_exchange_enabled"`
+		AutoConnectDiscoveredPeers *bool    `json:"auto_connect_discovered_peers"`
+		AllowPrivatePeerRoutes     bool     `json:"allow_private_peer_routes"`
+		PeerPolicy                 struct {
 			AllowlistServerIDs []string     `json:"allowlist_server_ids"`
 			DenylistServerIDs  []string     `json:"denylist_server_ids"`
 			PinnedPeers        []PinnedPeer `json:"pinned_peers"`
@@ -123,8 +127,8 @@ func Load(path string) (Config, error) {
 
 // Validate applies v1 defaults and checks all configured values.
 func (c *Config) Validate() error {
-	if c.ConfigVersion != 1 && c.ConfigVersion != 2 && c.ConfigVersion != 3 {
-		return errors.New("config_version must equal 1, 2, or 3")
+	if c.ConfigVersion != 1 && c.ConfigVersion != 2 && c.ConfigVersion != 3 && c.ConfigVersion != 4 {
+		return errors.New("config_version must equal 1, 2, 3, or 4")
 	}
 	if strings.TrimSpace(c.Identity.KeystorePath) == "" {
 		return errors.New("identity.keystore_path is required")
@@ -145,7 +149,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	if c.ConfigVersion < 3 {
-		if c.ClientAPI.ListenAddress != "" || c.Community.DisplayName != "" || c.Messages.MaxBodyBytes != 0 || c.Web.AllowedOrigins != nil {
+		if c.ClientAPI.ListenAddress != "" || c.Community.DisplayName != "" || c.Community.FederatedMembership != "" || c.Messages.MaxBodyBytes != 0 || c.Web.AllowedOrigins != nil {
 			return errors.New("client_api, community, messages, and web fields require config_version 3")
 		}
 	} else {
@@ -180,6 +184,29 @@ func (c *Config) Validate() error {
 		}
 		if err := validateOrigins(c.Web.AllowedOrigins); err != nil {
 			return err
+		}
+	}
+	if c.ConfigVersion < 4 {
+		if c.Network.PeerExchangeEnabled != nil || c.Network.AutoConnectDiscoveredPeers != nil || c.Network.AllowPrivatePeerRoutes {
+			return errors.New("peer exchange settings require config_version 4")
+		}
+	} else {
+		if c.Community.FederatedMembership == "" {
+			c.Community.FederatedMembership = "open"
+		}
+		if c.Community.FederatedMembership != "open" && c.Community.FederatedMembership != "closed" {
+			return errors.New("community.federated_membership must be open or closed")
+		}
+		if c.Network.PeerExchangeEnabled == nil {
+			v := true
+			c.Network.PeerExchangeEnabled = &v
+		}
+		if c.Network.AutoConnectDiscoveredPeers == nil {
+			v := true
+			c.Network.AutoConnectDiscoveredPeers = &v
+		}
+		if !*c.Network.PeerExchangeEnabled && *c.Network.AutoConnectDiscoveredPeers {
+			return errors.New("network.auto_connect_discovered_peers must be false when peer exchange is disabled")
 		}
 	}
 	if c.Network.ListenMultiaddrs == nil {

@@ -3,13 +3,13 @@ tags: Acord Code Module Operations Configuration
 type: text/vnd.tiddlywiki
 
 !! Status
-Implemented for config v1/v2 and server startup. Config v2 initializes and locks SQLite user storage before readiness; startup/shutdown integration tests cover it.
+Implemented for config v1–v4. Config v4 selects descriptor-aware peer-state v2 and migrates existing v1 state before network listeners. Config v2+ initializes and locks SQLite user storage before readiness; startup/shutdown integration tests cover it.
 
 !! Source
 `internal/config` and `cmd/acord-server`.
 
 !! Responsibility
-Loads strict UTF-8 JSON configs, rejects duplicate/unknown fields and invalid transport addresses, resolves paths and applies defaults. Config v1 preserves the Milestone 1 behavior; config v2 adds a private SQLite database and open/closed registration mode.
+Loads strict UTF-8 JSON configs, rejects duplicate/unknown fields and invalid transport addresses, resolves paths and applies defaults. Config v1 preserves the Milestone 1 behavior; v2 adds SQLite and registration mode; v3 adds the client API; v4 adds federated-membership and peer-exchange controls.
 
 !! Important entry points
 `config.Load`, `config.Config.Validate`, commands `identity init`, `identity restore`, and `run`.
