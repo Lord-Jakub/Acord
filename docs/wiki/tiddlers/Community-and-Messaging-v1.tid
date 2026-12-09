@@ -1,0 +1,20 @@
+title: Community and Messaging v1
+tags: Acord Protocols Community Messaging
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed normative Milestone 3 behavior; not implemented.
+
+!! Responsibility
+Defines one server-owned community, default text channel, membership/roles, authorization, message body limits, idempotency, per-channel sequence, history pagination, edits, tombstones and ephemeral live events.
+
+!! Canonical source
+`docs/protocols/community-messaging-v1.md`
+
+!! Related
+- [[Client Server API v1]]
+- [[Community SQLite Storage v1]]
+- [[Milestone 3 System Design]]
+
+!! Invariants
+Server assigns sequence and is authoritative. Authors edit their own messages; owners/admins may delete any. Deletion clears body and leaves a tombstone. Reconnect fills gaps from history; live events are not durable.

@@ -1,0 +1,17 @@
+title: Server Client API Deployment v1
+tags: Acord Architecture Operations Configuration
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed config v3 and operator contract for Milestone 3; not implemented.
+
+!! Responsibility
+Defines the client API listener, message limit, community name, web origins, HTTPS reverse-proxy assumptions and local command to claim initial community ownership.
+
+!! Canonical source
+`docs/architecture/server-client-api-v1.md`
+
+!! Related
+- [[Server Process Contract]]
+- [[Client Server API v1]]
+- [[Milestone 3 System Design]]

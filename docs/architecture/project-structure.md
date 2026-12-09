@@ -1,9 +1,9 @@
 # Proposed Repository and Project Structure
 
-**Status:** Go server/network foundation plus Milestone 2 identity and SQLite adapters implemented; the rest is a target to evolve into
-**Goal:** Keep the first implementation modular without turning it into a distributed microservice system.
+**Status:** Go server/network foundation plus Milestone 2 identity and SQLite adapters implemented; Milestone 3 client and API boundaries are specified and planned.
+**Goal:** Keep the working prototype modular without turning it into a distributed microservice system.
 
-The tree below combines implemented packages with planned boundaries. Go/libp2p and SQLite are selected in ADR-001/ADR-005; the client framework remains open.
+The tree below combines implemented packages with planned boundaries. Go/libp2p, SQLite and the Wails v3/shared Svelte client are selected in ADR-001/ADR-005/ADR-006.
 
 ```text
 acord/
@@ -50,9 +50,9 @@ acord/
 │       ├── transport/             # client-facing HTTP/WebSocket/etc.
 │       └── filesystem/
 ├── client/
-│   ├── shared/                    # shared client application logic, if feasible
-│   ├── web/                       # browser UI and browser-compatible networking
-│   └── desktop/                   # native shell / desktop integration
+│   ├── frontend/                  # planned shared Svelte/TypeScript/Vite app
+│   ├── web/                       # planned static browser build and IndexedDB adapter
+│   └── desktop/                   # planned Wails v3 host and local storage adapter
 ├── migrations/
 │   └── README.md
 ├── tests/
@@ -108,7 +108,7 @@ Protocol packages translate and validate external protocol messages, then call a
 
 ## Client architecture note
 
-The concept prefers sharing application logic between web and desktop clients, but the client framework is not decided. Prototype the required browser networking behavior before selecting a framework. Do not assume a browser client has native TCP/UDP access or the same transport capabilities as a native Go application.
+ADR-006 selects Wails v3 with a shared Svelte/TypeScript/Vite frontend. The frontend is built as embedded desktop assets and as a self-hostable static web app. Both connect directly to user-selected servers. Linux is first; mobile is deferred. Discord-inspired navigation is a visual direction, with original Acord branding and assets. Run the Wails/WebAssembly feasibility spike before full client implementation.
 
 ## Initial implementation subset
 

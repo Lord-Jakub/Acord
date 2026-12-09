@@ -3,7 +3,7 @@ tags: Acord Protocols
 type: text/vnd.tiddlywiki
 
 !! Status
-The Milestone 1 server identity, peer handshake, local health API, CLI and configuration contracts are specified and implemented. Handshake conformance tests cover the required local-node exchange and rejection cases. The next protocol work supports the accepted [[Prototype-First Product Sequence]]: user identity, client/server communication, and a two-server prototype.
+The Milestone 1 server identity, peer handshake, local health API, CLI and configuration contracts are specified and implemented. Milestone 3 client API, community/messaging and avatar contracts are proposed; see [[Client Server API v1]] and [[Community and Messaging v1]].
 
 !! Protocol areas
 - Peer handshake and capability negotiation
@@ -29,5 +29,9 @@ Build a local server/network handshake, then local identity and community functi
 - `docs/protocols/server-identity-and-handshake-v1.md` — accepted server identity recovery and first peer handshake specification
 - `docs/protocols/server-health-api-v1.md` — accepted local health/readiness operator API
 - `docs/architecture/server-process-v1.md` — accepted CLI, config, bootstrap, lifecycle and peer-state contract
+- `docs/protocols/client-server-api-v1.md` — proposed Milestone 3 HTTP/WebSocket client boundary
+- `docs/protocols/community-messaging-v1.md` — proposed community, permissions and message semantics
+- `docs/protocols/avatar-api-v1.md` — proposed avatar transfer and normalization
+- `docs/architecture/milestone-3-system-design.md` — proposed Milestone 3 component map and implementation order
 - `docs/architecture/overview.md`
 - `AGENTS.md`

@@ -1,0 +1,17 @@
+title: Community SQLite Storage v1
+tags: Acord Architecture Community Storage
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed Milestone 3 schema migration 2; migration 1 remains immutable.
+
+!! Responsibility
+Defines community, channel, membership, avatar and message tables, constraints, indexes, atomic use cases, retention, backup and migration tests.
+
+!! Canonical source
+`docs/architecture/community-storage-sqlite-v1.md`
+
+!! Related
+- [[User Account Storage on SQLite v1]]
+- [[Community and Messaging v1]]
+- [[Avatar API v1]]

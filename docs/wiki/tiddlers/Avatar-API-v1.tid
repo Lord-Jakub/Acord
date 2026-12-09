@@ -1,0 +1,17 @@
+title: Avatar API v1
+tags: Acord Protocols Profile Media
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed normative Milestone 3 contract; not implemented.
+
+!! Responsibility
+Defines PNG/JPEG-only upload, raw and decoded image limits, metadata-stripping normalization, immutable avatar references, atomic replacement/deletion, ETags and public retrieval.
+
+!! Canonical source
+`docs/protocols/avatar-api-v1.md`
+
+!! Related
+- [[User Identity Profile]]
+- [[Client Server API v1]]
+- [[Community SQLite Storage v1]]

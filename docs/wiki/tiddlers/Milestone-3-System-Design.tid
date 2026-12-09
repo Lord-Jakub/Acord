@@ -1,0 +1,24 @@
+title: Milestone 3 System Design
+tags: Acord Architecture Client Milestone-3
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed implementation architecture; product decisions are accepted and the client/server/storage contracts are written. No runtime implementation exists yet.
+
+!! Responsibility
+Defines the Milestone 3 component map, data ownership, session lifecycle, community/message flow, client trust boundaries and implementation order. Desktop is Wails v3 with embedded shared frontend; web is self-hostable static files. Both talk directly to the selected Acord server.
+
+!! Canonical source
+`docs/architecture/milestone-3-system-design.md`
+
+!! Boundaries
+- [[Client Server API v1]] — HTTP/JSON, sessions and WebSocket tickets
+- [[Community and Messaging v1]] — membership, permissions, sequencing and history
+- [[Avatar API v1]] — image validation and serving
+- [[Client Local Storage v1]] — encrypted identity vault and offline-read cache
+- [[Community SQLite Storage v1]] — migration 2 and transaction rules
+- `docs/architecture/server-client-api-v1.md` — config v3 and operator setup
+- [[ADR 006 Go Desktop and Self-Hostable Web Client]]
+
+!! Next
+Run the Linux Wails feasibility spike, then implement the contracts with shared fixtures and focused tests.

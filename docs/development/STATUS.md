@@ -1,7 +1,7 @@
 # Development Status
 
-**Last updated:** 2026-12-08
-**Status:** Milestones 0–2 complete for the documented Linux development profile. Milestone 2 is the backend identity and local persistence foundation; Milestone 3 adds the user-facing account flow and client.
+**Last updated:** 2026-12-09
+**Status:** Milestones 0–2 complete for the documented Linux development profile. Milestone 3 product decisions and implementation contracts are documented; implementation has not started.
 **Validation:** `GOCACHE=/tmp/acord-go-cache make check` passed on Linux before the latest documentation-only edits. Identity vectors, SQLite migration/constraints/backup-restore and config v1/v2 were covered. Latest source wiki validation checked 27 tiddlers and 82 resolving links; `git diff --check` passed.
 **Product sequence:** Prototype-first roadmap accepted in [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md). Complete user identity and a usable single-server client, then a two-server slice; concentrate broad hardening in Milestone 5.
 **Milestone 2 decisions:** SQLite is selected in [ADR-005](../decisions/ADR-005-sqlite-prototype-storage.md). User identity, recovery and local account semantics are specified in [user-identity-v1.md](../protocols/user-identity-v1.md) and accepted in ADR-004; the minimum durable schema and adapter behavior are specified in [user-storage-sqlite-v1.md](../architecture/user-storage-sqlite-v1.md).
@@ -36,20 +36,17 @@
 
 ## Current milestone
 
-**Milestone 3 — Usable single-server desktop and web clients: planning.** Milestone 2 is complete. The owner selected Wails v3 with a shared Svelte/TypeScript/Vite frontend, Linux first, desktop and web clients, no mobile requirement, local passphrase, one auto-joining community, text with edit/delete, a configurable 1 MiB default / 16 MiB hard message limit, and process-local sessions. Anyone can host the static web client; the owner will provide the official client. API traffic goes directly to selected Acord servers; desktop bundles its own assets. The UI should be strongly inspired by Discord's navigation and conversation layout. See [ADR-006](../decisions/ADR-006-go-desktop-and-web-client.md) and [the M3 plan](MILESTONE-3-PLAN.md). Do not implement remote client boundaries until their protocol documents are reviewed.
+**Milestone 3 — Usable single-server desktop and web clients: specified; ready for feasibility spike and implementation.** Canonical proposed contracts cover HTTP/JSON and WebSocket API, auth/session lifecycle, communities/messages, avatar transfer, local vault/cache, SQLite migration 2, and config/owner operations. See [system design](../architecture/milestone-3-system-design.md), [M3 plan](MILESTONE-3-PLAN.md), and [ADR-006](../decisions/ADR-006-go-desktop-and-web-client.md). Decisions are complete; Wails v3 build/runtime and Go identity reuse remain engineering validation, not product blockers.
 
 ## Recommended next work
 
-1. Run the Linux Wails v3 feasibility spike and verify whether the Go identity core can serve both native desktop and WebAssembly clients.
-2. Specify client/server API, client key vault, community/messaging and avatar contracts; then implement a tested single-server conversation journey. Broad reliability and production hardening remain Milestone 5.
+1. Run the Linux Wails v3 feasibility spike, pin a stable release, and choose native Go versus a separate web identity implementation based on published identity vectors.
+2. Begin implementation from the six linked Milestone 3 contracts in the system design, adding fixtures and tests before each boundary is wired. Broad reliability and production hardening remain Milestone 5.
 3. Keep the supported runtime scope explicit: Linux is exercised; secure file ownership/locking currently relies on Unix primitives.
 
 ## Open design work for later milestones
 
-- Client-facing protocol serialization, routes, session lifecycle, avatar transfer and client-side protected key storage (specify for Milestone 3).
 - User-key rotation, revocation, device delegation and root-key succession beyond the explicitly limited v1 shared-key model.
-- Wails packaging/WebView support and Go/WebAssembly identity integration (validate during Milestone 3 planning).
-- Community message ordering, edit/delete and retention semantics.
 - E2E direct-message design and offline envelope lifecycle.
 - Federation acknowledgements, retry and expiry guarantees.
 - Discovery/DHT record format and anti-poisoning model.

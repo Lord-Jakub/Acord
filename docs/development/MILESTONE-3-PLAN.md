@@ -96,28 +96,28 @@ The owner selected Wails v3 and a shared Svelte/TypeScript/Vite frontend. Other 
 
 The feasibility spike should test Wails v3 local asset embedding, Linux WebView prerequisites and packaging, Go identity core compilation for both native and WebAssembly, encrypted vault persistence, restrictive webview permissions/CSP, and shared frontend behavior in Wails and a normal browser. Wails v3 uses a Go backend with a web frontend and OS WebView, which allows the frontend to be reused in a browser build ([Wails architecture](https://wails.io/quick-start/why-wails/), [Wails v3 release](https://wails.io/blog/wails-v3-released/)). It reached v3.0 in October 2026 and v2 is now maintenance-only, so pin a stable release and validate it rather than adopting nightly builds ([release policy](https://wails.io/contributing/release-policy/)).
 
-## 5. Protocol documents required before implementation
+## 5. Canonical Milestone 3 contracts
 
-The existing identity v1 contract fixes key derivation and registration/login proof bytes but explicitly leaves the transport binding open. Write and review these canonical specs before relying on network behavior:
+The following implementation-agnostic contracts are now written as proposed v1 specs. Review them as a set before implementation; changes to wire behavior require updating the canonical spec first.
 
-1. **Client/server account API v1:** endpoints, JSON schemas/encodings, authentication challenge exchange, session/logout model, CORS/origin policy, errors, rate/size limits, replay behavior and compatibility.
-2. **Client local storage v1:** encrypted vault format and KDF/AEAD, import/export/recovery behavior, plus bounded cache contents, eviction and server/user scoping.
-3. **Community and messaging v1:** community bootstrap/ownership, channel and membership state, permissions, message ID/sequence, edit/delete authorization and tombstone semantics, plain-text limits, pagination cursor, reconnect behavior and cache refresh.
-4. **Avatar binding v1:** upload/read request, MIME sniffing and decode/re-encode behavior, storage reference, replacement/deletion, caching and size/resource limits. Preserve image limits already in `user-identity-v1.md`.
-5. **Operations/config update:** public client/API listener and TLS/reverse-proxy expectations, origins, limits, and static client serving/distribution mode.
+1. [Client/server API v1](../protocols/client-server-api-v1.md): closed JSON schemas, routes, challenge/session lifecycle, CORS, WebSocket ticketing, errors, rate/size limits and compatibility.
+2. [Community and messaging v1](../protocols/community-messaging-v1.md): singleton community, membership/roles, channel constraints, permissions, ordering, idempotency, history, edit/delete and ephemeral event recovery.
+3. [Avatar API v1](../protocols/avatar-api-v1.md): accepted image formats, validation/normalization, atomic replacement and cache behavior.
+4. [Client local storage v1](../architecture/client-local-storage-v1.md): passphrase-encrypted portable vault, recovery/import/export, encrypted cache and local threat boundaries.
+5. [Community SQLite storage v1](../architecture/community-storage-sqlite-v1.md): migration 2 schema, constraints, transactions, retention and backup.
+6. [Server client API deployment v1](../architecture/server-client-api-v1.md): config v3, listener/TLS proxy, CORS origins and local owner-claim command.
 
-Update the protocol catalogue and linked TiddlyWiki entries as these specs are accepted. Add vectors and local conformance tests for observable behavior.
+Add shared fixtures and conformance tests as each contract is implemented. No additional product decision is currently required. The Wails/identity feasibility spike and dependency review are engineering gates.
 
 ## 6. Implementation sequence
 
 1. Run a small Wails v3 feasibility spike on Linux; test native Go and WebAssembly identity-vector parity and the same frontend in desktop and web builds. Do not build the complete UI during this step.
-2. Record the shell, UI and client-core implementation choice in an ADR, including the version pin and Linux packaging prerequisites.
-3. Specify and review the client/server API and client key vault before their implementation.
-4. Add community/channel/membership/message data models, SQLite migrations and application service tests.
-5. Add HTTP account/session endpoints and the WebSocket endpoint; verify authentication, authorization, limits and failure mapping.
-6. Add avatar storage and API following the already accepted media limits.
-7. Build the shared frontend; package it as a standalone Linux desktop app and a self-hostable web app.
-8. Verify two users on both clients, restart recovery, reconnect/history fill, offline cached reads, profile/avatar persistence, edit/delete permissions and invalid/unauthorized requests; update operator setup and status docs.
+2. Record the Wails version pin, identity runtime choice and Linux packaging prerequisites in ADR-006 after the spike.
+3. Implement community/storage application rules and migration 2 with fixtures and transactional tests.
+4. Implement HTTP account/session/profile endpoints; validate identity vectors and security/error semantics.
+5. Implement avatar upload/normalization and WebSocket tickets/events.
+6. Build the shared Discord-inspired frontend and local vault/cache; package Linux desktop and static web artifacts.
+7. Verify two users on both clients, restart recovery, reconnect/history fill, offline cached reads, profile/avatar persistence, edit/delete permissions and invalid/unauthorized requests; update operator setup and status docs.
 
 ## 7. Recommended defaults
 
@@ -148,7 +148,7 @@ The project owner has accepted the product and client distribution decisions bel
 8. **Sessions:** In-memory sessions; a server restart requires login again.
 9. **Visual direction:** Strongly Discord-inspired navigation and conversation layout, with original Acord branding and assets.
 
-No additional product decisions are required before Milestone 3 protocol design. Network schemas, vault cryptography parameters, cache eviction and resource-limit details must still be specified and reviewed before implementation.
+No additional product decisions are required before implementation. The proposed wire, storage and resource-limit contracts are linked in Section 5; technical feasibility and dependency choices must be verified during the spike and implementation review.
 
 ## 9. External technical references
 

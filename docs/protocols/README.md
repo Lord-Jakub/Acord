@@ -1,7 +1,7 @@
 # Acord Protocol Catalogue and Baseline Rules
 
-**Status:** Protocol catalogue; server handshake v1 and user identity/registration core v1 are specified, other areas remain conceptual or open
-**Version:** 0.1
+**Status:** Catalogue of implemented, proposed and open contracts. Milestone 3 client API, community/messaging and avatar contracts are proposed for implementation.
+**Version:** 0.2
 
 The accepted first peer identity and handshake protocol is specified in [`server-identity-and-handshake-v1.md`](server-identity-and-handshake-v1.md). Implementations must conform to that document rather than infer behavior from Go code.
 
@@ -10,6 +10,8 @@ The portable encrypted root-key file format is specified in [`../architecture/se
 The accepted local operator health API for Milestone 1 is specified in [`server-health-api-v1.md`](server-health-api-v1.md).
 
 The operator-facing CLI, JSON config, server lifecycle, and peer-state contract is specified in [`../architecture/server-process-v1.md`](../architecture/server-process-v1.md).
+
+Milestone 3 remote client behavior is specified in [`client-server-api-v1.md`](client-server-api-v1.md), [`community-messaging-v1.md`](community-messaging-v1.md), and [`avatar-api-v1.md`](avatar-api-v1.md). Client vault/cache, SQLite migration and deployment contracts are in the [system design](../architecture/milestone-3-system-design.md).
 
 ## 1. Purpose
 
@@ -25,11 +27,11 @@ Every communication boundary in Acord—including server-to-server protocols, cl
 |---|---|---|---|
 | Peer handshake and capability negotiation | Server ↔ server | Authenticate server identity association; exchange the v1 probe capability | Specified in v1; first network milestone |
 | Local health API | Operator/monitor ↔ local server | Report liveness and readiness | Accepted for Milestone 1 |
-| User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Accepted in v1; transport binding before client API |
+| User identity and registration core | User client ↔ home server | Derive stable user IDs, prove private-key control and create a server-local account | Implemented core; transport binding proposed in API v1 |
 | Server descriptor and discovery | Server ↔ discovery peers; server ↔ server | Publish/resolve signed endpoints and capabilities | Basic descriptor early; decentralized lookup later |
 | Identity location / migration | User/client ↔ servers | Publish the user's signed current home-server location | Later |
 | Membership | Client/home server ↔ community server | Request, approve, reject, leave and revoke community membership | Before federated community use |
-| Community messaging | Client ↔ community server | Send, retrieve and synchronize community messages | Single-server MVP |
+| Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Proposed v1 for single-server MVP |
 | Federation delivery | Server ↔ server | Reliable, authenticated, idempotent event exchange | Federation foundation |
 | Direct-message inbox | Home server ↔ home server; client ↔ home server | Deliver encrypted envelopes and retrieve them offline | Later |
 | Notifications | Community server ↔ home server; client ↔ home server | Deliver persistent mention/reply events | Later |

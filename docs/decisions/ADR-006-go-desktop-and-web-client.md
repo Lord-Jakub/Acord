@@ -95,7 +95,7 @@ Wails keeps the desktop host in Go and allows the frontend to be reused in a bro
 
 ## Compatibility and migration
 
-This decision does not change server identity v1, user identity v1 or existing peer protocols. The client/server API and local vault/cache formats remain separate versioned specifications to be completed before implementation.
+This decision does not change server identity v1, user identity v1 or existing peer protocols. The client/server API, community/messaging, avatar, local vault/cache, SQLite extension and deployment contracts are documented as proposed versioned specifications for Milestone 3. Implementation must preserve them or update the specs first.
 
 ## Validation
 
@@ -108,5 +108,5 @@ This decision does not change server identity v1, user identity v1 or existing p
 ## Follow-up work
 
 - [ ] Run the Linux Wails feasibility spike and record the pinned version and system dependencies.
-- [ ] Write the client/server origin and authentication policy into the client/server API specification.
-- [ ] Document official and self-hosted web-client trust/provenance behavior.
+- [x] Write the client/server origin and authentication policy into the client/server API specification.
+- [x] Document official and self-hosted web-client trust/provenance behavior.

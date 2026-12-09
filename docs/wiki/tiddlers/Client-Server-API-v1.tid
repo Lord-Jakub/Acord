@@ -1,0 +1,21 @@
+title: Client Server API v1
+tags: Acord Protocols Client Authentication
+type: text/vnd.tiddlywiki
+
+!! Status
+Proposed normative Milestone 3 contract; no API implementation yet.
+
+!! Responsibility
+Defines versioned HTTP/JSON routes, identity challenge binding, memory-only bearer sessions, CORS, error codes, limits, WebSocket ticket authentication and compatibility.
+
+!! Canonical source
+`docs/protocols/client-server-api-v1.md`
+
+!! Related
+- [[User Identity Profile]]
+- [[Community and Messaging v1]]
+- [[Avatar API v1]]
+- [[Milestone 3 System Design]]
+
+!! Security boundary
+No cookies. WebSocket tickets are short-lived and sent in the first frame, never in URLs. Remote clients require HTTPS/WSS; the web host does not proxy API traffic.

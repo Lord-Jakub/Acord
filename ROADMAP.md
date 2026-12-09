@@ -62,7 +62,7 @@ Milestone 2 does not require a user-facing client, remote account API, session t
 
 ## Milestone 3 — Usable single-server client prototype
 
-**Detailed plan and owner decisions:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md) and [ADR-006](docs/decisions/ADR-006-go-desktop-and-web-client.md). The target is a Wails v3 Linux desktop client and self-hostable web build sharing a Discord-inspired frontend; client API traffic goes directly to selected Acord servers without a central runtime service.
+**Detailed plan, accepted decisions and proposed contracts:** [Milestone 3 plan](docs/development/MILESTONE-3-PLAN.md), [system design](docs/architecture/milestone-3-system-design.md), and [ADR-006](docs/decisions/ADR-006-go-desktop-and-web-client.md). The target is a Wails v3 Linux desktop client and self-hostable web build sharing a Discord-inspired frontend; client API traffic goes directly to selected Acord servers without a central runtime service. The API, messaging, avatar, local storage, SQLite migration and deployment specs are written and linked from the plan.
 
 **Goal:** Deliver the first end-to-end Acord application on one server.
 

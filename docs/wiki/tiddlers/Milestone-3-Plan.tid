@@ -3,16 +3,16 @@ tags: Acord Project Roadmap Client Protocol
 type: text/vnd.tiddlywiki
 
 !! Status
-Owner-approved plan. Wails v3 with a shared Svelte/TypeScript/Vite frontend; standalone Linux desktop and self-hostable web clients; official web client operated by the owner; API traffic direct to selected Acord servers. UI direction is strongly Discord-inspired. Local passphrase, one auto-joining community, text/edit/delete, 1 MiB default / 16 MiB hard message limit, author/admin deletion rules, process-local sessions and local offline-read cache are accepted.
+Owner-approved plan with proposed implementation contracts complete. Wails v3 with a shared Svelte/TypeScript/Vite frontend; standalone Linux desktop and self-hostable web clients; official web client operated by the owner; API traffic direct to selected Acord servers. UI direction is strongly Discord-inspired. Local passphrase, one auto-joining community, text/edit/delete, 1 MiB default / 16 MiB hard message limit, author/admin deletion rules, process-local sessions and local offline-read cache are accepted.
 
 !! Goal
 Deliver the first usable single-server client: identity registration/login, local key custody, community/channels, persistent text messages and live updates.
 
 !! Systems
-The plan covers a standalone Go/Wails desktop app plus a static web build anyone may host, Go HTTP/JSON and WebSocket API, SQLite community/message persistence, avatar storage, local cache and a passphrase-protected key vault. The official web client serves static assets only; application traffic goes directly to selected servers. Runtime does not depend on central Acord services. Canonical boundary specs are required before implementation.
+The plan covers a standalone Go/Wails desktop app plus a static web build anyone may host, Go HTTP/JSON and WebSocket API, SQLite community/message persistence, avatar storage, local cache and a passphrase-protected key vault. The official web client serves static assets only; application traffic goes directly to selected servers. Runtime does not depend on central Acord services. Canonical boundary specs are written and linked in [[Milestone 3 System Design]].
 
 !! Owner decisions
-The desktop shell and web distribution model are accepted in [[ADR 006 Go Desktop and Self-Hostable Web Client]]. Remaining work is the Linux feasibility spike and protocol design.
+The desktop shell and web distribution model are accepted in [[ADR 006 Go Desktop and Self-Hostable Web Client]]. Remaining work is the Linux feasibility spike and implementation; no product decision is open.
 
 !! Canonical plan
 `docs/development/MILESTONE-3-PLAN.md`
@@ -20,6 +20,10 @@ The desktop shell and web distribution model are accepted in [[ADR 006 Go Deskto
 !! Related
 - [[Implementation Roadmap]]
 - [[ADR 006 Go Desktop and Self-Hostable Web Client]]
+- [[Milestone 3 System Design]]
+- [[Client Server API v1]]
+- [[Community and Messaging v1]]
+- [[Client Local Storage v1]]
 - [[Milestone 2 Completion Review]]
 - [[User Identity Profile]]
 - [[User Account Service]]
