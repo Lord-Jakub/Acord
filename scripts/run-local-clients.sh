@@ -260,30 +260,33 @@ trap 'exit 143' TERM
 
 # Background jobs otherwise receive /dev/null as stdin, which prevents the
 # server's interactive keystore passphrase prompt from reading this terminal.
-for config_path in "${config_paths[@]}"; do
-	"$server_binary" run --config "$config_path" "${server_args[@]}" < /dev/tty &
-	server_pids+=("$!")
-done
+wait_for_local_api() {
+	local index=$1 api_port=${api_ports[$1]} api_ready=false
+	printf 'Waiting for server %d API at 127.0.0.1:%s...\n' "$((index + 1))" "$api_port"
+	for _ in {1..100}; do
+		if ! kill -0 "${server_pids[$index]}" 2>/dev/null; then
+			printf 'Server %d stopped before its API became ready. See the server error above.\n' "$((index + 1))" >&2
+			return 1
+		fi
+		if bash -c 'exec 3<>/dev/tcp/127.0.0.1/'"$api_port"'; printf "GET /api/v1/server HTTP/1.0\r\n\r\n" >&3; IFS= read -r -t 1 status <&3; [[ "$status" == *"200"* ]]' 2>/dev/null; then
+			return 0
+		fi
+		sleep 0.2
+	done
+	printf 'Timed out waiting for server %d API at 127.0.0.1:%s.\n' "$((index + 1))" "$api_port" >&2
+	return 1
+}
+
 if [[ "$auto_configs" == true ]]; then
 	for ((index = 0; index < server_count; index++)); do
-		api_port=${api_ports[$index]}
-		printf 'Waiting for server %d API at 127.0.0.1:%s...\n' "$((index + 1))" "$api_port"
-		api_ready=false
-		for _ in {1..100}; do
-			if ! kill -0 "${server_pids[$index]}" 2>/dev/null; then
-				printf 'Server %d stopped before its API became ready. See the server error above.\n' "$((index + 1))" >&2
-				exit 1
-			fi
-			if bash -c 'exec 3<>/dev/tcp/127.0.0.1/'"$api_port"'; printf "GET /api/v1/server HTTP/1.0\r\n\r\n" >&3; IFS= read -r -t 1 status <&3; [[ "$status" == *"200"* ]]' 2>/dev/null; then
-				api_ready=true
-				break
-			fi
-			sleep 0.2
-		done
-		if [[ "$api_ready" != true ]]; then
-			printf 'Timed out waiting for server %d API at 127.0.0.1:%s.\n' "$((index + 1))" "$api_port" >&2
-			exit 1
-		fi
+		"$server_binary" run --config "${config_paths[$index]}" "${server_args[@]}" < /dev/tty &
+		server_pids+=("$!")
+		wait_for_local_api "$index"
+	done
+	else
+	for config_path in "${config_paths[@]}"; do
+		"$server_binary" run --config "$config_path" "${server_args[@]}" < /dev/tty &
+		server_pids+=("$!")
 	done
 fi
 for ((index = 1; index <= client_count; index++)); do
