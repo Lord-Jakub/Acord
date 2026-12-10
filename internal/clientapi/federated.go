@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -218,6 +219,7 @@ func (a *API) completeJoin(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 403, "home_profile_invalid", "Home account is unavailable or disabled", nil)
 			return
 		}
+		slog.Warn("home profile lookup failed during federated join", "home_server_id", pending.challenge.HomeServerID, "error", err)
 		a.fail(w, r, 503, "home_server_unavailable", "Home server could not verify the account", nil)
 		return
 	}

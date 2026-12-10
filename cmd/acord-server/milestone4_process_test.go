@@ -70,6 +70,41 @@ func TestThreeIndependentServerProcessesExchangeAndPersistDescriptors(t *testing
 	stopProcessNode(t, a)
 }
 
+func TestFederatedJoinDialsUnconnectedHomeServerInBothDirections(t *testing.T) {
+	root := t.TempDir()
+	a := newProcessNode(t, root, "home-a", nil)
+	b := newProcessNode(t, root, "community-b", nil)
+	t.Cleanup(func() {
+		for _, node := range []*processNode{a, b} {
+			if node.cmd != nil && node.cmd.Process != nil {
+				_ = node.cmd.Process.Kill()
+				_ = node.cmd.Wait()
+			}
+		}
+	})
+	startProcessNode(t, a)
+	startProcessNode(t, b)
+	verifyFederatedJourney(t, a, b)
+	stopProcessNode(t, b)
+	stopProcessNode(t, a)
+
+	c := newProcessNode(t, root, "home-b", nil)
+	d := newProcessNode(t, root, "community-a", nil)
+	t.Cleanup(func() {
+		for _, node := range []*processNode{c, d} {
+			if node.cmd != nil && node.cmd.Process != nil {
+				_ = node.cmd.Process.Kill()
+				_ = node.cmd.Wait()
+			}
+		}
+	})
+	startProcessNode(t, c)
+	startProcessNode(t, d)
+	verifyFederatedJourney(t, c, d)
+	stopProcessNode(t, d)
+	stopProcessNode(t, c)
+}
+
 func newProcessNode(t *testing.T, root, name string, seeds []string) *processNode {
 	return newProcessNodeWithDeny(t, root, name, seeds, nil)
 }
