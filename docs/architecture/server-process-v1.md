@@ -15,6 +15,7 @@ The executable is named `acord-server` and provides these commands:
 acord-server identity init --keystore PATH
 acord-server identity restore --keystore PATH
 acord-server run --config PATH [--identity-passphrase-file PATH]
+acord-server database backup --config PATH --destination PATH
 ```
 
 Unknown commands, missing required flags, duplicate flags, or invalid flag values print a usage error to stderr and exit `2`. Help is available as `acord-server --help` and `acord-server COMMAND --help`; help exits `0` and does not load config or keys. Exit codes are stable across commands: `0` success/normal signal shutdown; `2` command syntax, invalid input or config; `3` recovery phrase, keystore unlock or identity validation failure; `4` filesystem, locking, listener or runtime startup failure. A cancellation during an interactive identity command exits `130` and MUST leave no partial keystore.
@@ -45,6 +46,17 @@ Unknown commands, missing required flags, duplicate flags, or invalid flag value
 - If a passphrase file is provided, it MUST be a regular file, not a symlink, between 1 and 1,024 bytes, valid UTF-8, and accessible only to the service owner (POSIX mode MUST NOT grant group/other access). The file contains the exact passphrase bytes with no newline. Its path is resolved from the process working directory, not the config directory. The file path is not secret; its contents MUST NOT be logged or exposed in diagnostics.
 - No command accepts a passphrase as a flag value or reads one from an environment variable.
 - Config, keystore, or peer-state validation failures exit `2`; identity unlock/verification failures exit `3`; failure to bind/start required listeners or host services exits `4`; normal shutdown after SIGINT/SIGTERM exits `0`.
+
+### `database backup`
+
+- Requires `--config PATH` and `--destination PATH`; help exits `0` without opening either file.
+- Loads the configured SQLite database path and refuses to create a backup if that database does not already exist or is not a regular file. Config versions before v2 do not define a SQLite database and are rejected with exit `2`.
+- The Acord server process must be stopped. The command opens the database through the normal adapter and therefore fails with exit `4` if another Acord process owns its exclusive database lock.
+- Creates a transactionally consistent SQLite snapshot at the destination using `VACUUM INTO`. The destination parent directory is created with owner-only permissions where absent; existing directories must satisfy the storage permission contract. The backup file is owner-only and synced before publication.
+- The destination path is resolved from the process working directory. It MUST NOT identify the source database or an existing file; existing destinations are never overwritten.
+- Success prints `Database backup created: PATH` to stdout and exits `0`. Config/argument errors exit `2`; lock, filesystem, SQLite or backup publication errors exit `4`. No account data or secrets are printed.
+
+Restore is an operator procedure, not a command in this CLI version. Stop the server, create a backup of the current database, copy the chosen backup to a temporary file beside the configured database, set the copy to mode `0600`, and atomically rename it over the database. While the server remains stopped, remove stale `-wal` and `-shm` sidecars from the replaced database. Restart the server and verify readiness; normal startup validates and migrates the restored database. Keep the pre-restore copy until the restored server is verified. Never copy a live main database file without SQLite's backup operation.
 
 ## 2. Configuration file
 

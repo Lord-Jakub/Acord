@@ -5,8 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/Lord-Jakub/Acord/internal/identity"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +17,12 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	sqliteadapter "github.com/Lord-Jakub/Acord/internal/adapters/storage/sqlite"
+	"github.com/Lord-Jakub/Acord/internal/config"
+	"github.com/Lord-Jakub/Acord/internal/identity"
+	"github.com/Lord-Jakub/Acord/internal/useraccount"
+	"github.com/Lord-Jakub/Acord/internal/useridentity"
 )
 
 func TestHealthContract(t *testing.T) {
@@ -228,8 +234,75 @@ func TestCommandExitCodesForSyntaxAndNoninteractiveIdentity(t *testing.T) {
 	if got := run([]string{"run"}); got != 2 {
 		t.Fatalf("missing config exit code = %d", got)
 	}
+	if got := run([]string{"database", "backup", "--help"}); got != 0 {
+		t.Fatalf("database backup help exit code = %d", got)
+	}
+	if got := run([]string{"database", "backup", "--config", "config.json"}); got != 2 {
+		t.Fatalf("database backup missing destination exit code = %d", got)
+	}
 	if got := run([]string{"identity", "init", "--keystore", filepath.Join(t.TempDir(), "server.key")}); got != 2 {
 		t.Fatalf("noninteractive identity init exit code = %d", got)
+	}
+}
+
+func TestDatabaseBackupCommandAndOfflineLock(t *testing.T) {
+	node := newProcessNode(t, t.TempDir(), "backup", nil)
+	cfg, err := config.Load(node.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	store, err := sqliteadapter.Open(ctx, cfg.Storage.DatabasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := useridentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer user.Destroy()
+	account := useraccount.Account{UserID: user.UserID(), RootPublicKey: user.PublicKey(), HomeServerID: node.serverID,
+		Username: "backup_user", RegisteredAt: 1, ProfileUpdatedAt: 1, Status: useraccount.Active}
+	if err := store.Create(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	backupDir := t.TempDir()
+	if err := os.Chmod(backupDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	backupPath := filepath.Join(backupDir, "backup.sqlite")
+	if got := run([]string{"database", "backup", "--config", node.config, "--destination", backupPath}); got != 0 {
+		t.Fatalf("database backup command exit code = %d", got)
+	}
+	info, err := os.Stat(backupPath)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("backup file mode/stat = %v, %v", info, err)
+	}
+	backup, err := sqliteadapter.Open(ctx, backupPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := backup.GetByUserID(ctx, user.UserID()); err != nil || got.Username != account.Username {
+		t.Fatalf("restored backup account = %#v, %v", got, err)
+	}
+	if err := backup.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := databaseBackup(node.config, backupPath); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("existing backup destination was not protected: %v", err)
+	}
+
+	locked, err := sqliteadapter.Open(ctx, cfg.Storage.DatabasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locked.Close()
+	if err := databaseBackup(node.config, filepath.Join(t.TempDir(), "should-not-exist.sqlite")); err == nil || !strings.Contains(err.Error(), "stop the server first") {
+		t.Fatalf("backup did not reject a database held by the server: %v", err)
 	}
 }
 

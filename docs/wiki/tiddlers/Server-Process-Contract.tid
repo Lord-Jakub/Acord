@@ -3,10 +3,10 @@ tags: Acord Code Module Operations Protocols
 type: text/vnd.tiddlywiki
 
 !! Status
-Milestone 1 implementation complete for the documented Linux development profile. CLI, configuration, bootstrap/reconnect, peer-state persistence and lifecycle are implemented and covered by the repository checks. Canonical document: `docs/architecture/server-process-v1.md`.
+Milestone 1 process contract implemented for the documented Linux development profile. The CLI now also exposes the Milestone 5 offline SQLite backup operation. Canonical document: `docs/architecture/server-process-v1.md`.
 
 !! Scope
-Defines the `acord-server` identity and run commands, JSON configuration, bootstrap/reconnect behavior, persistent peer binding state, startup readiness and graceful shutdown.
+Defines the `acord-server` identity, database backup and run commands, JSON configuration, bootstrap/reconnect behavior, persistent peer binding state, startup readiness and graceful shutdown.
 
 !! Communication boundaries
 CLI/config semantics are implementation-independent. Network handshake is specified separately in `docs/protocols/server-identity-and-handshake-v1.md`; health HTTP behavior is in `docs/protocols/server-health-api-v1.md`.
@@ -15,3 +15,4 @@ CLI/config semantics are implementation-independent. Network handshake is specif
 - [[Implementation Roadmap]]
 - [[Server Identity and Handshake Design]]
 - [[Server Health API]]
+- [[Server Backup and Restore]]

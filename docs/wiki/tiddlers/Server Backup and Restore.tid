@@ -1,0 +1,20 @@
+title: Server Backup and Restore
+tags: Acord Operations Storage SQLite
+type: text/vnd.tiddlywiki
+
+!! Status
+Milestone 5 initial operator backup flow implemented; automated restore command remains open.
+
+!! Contract
+`acord-server database backup --config PATH --destination PATH` creates a consistent SQLite snapshot through the storage adapter. It requires the Acord server to be stopped so it can acquire the exclusive database lock, refuses to overwrite a destination, and publishes an owner-only file. The CLI contract is canonical in `docs/architecture/server-process-v1.md`.
+
+!! Restore
+Restore is documented in `docs/development/SERVER-OPERATIONS.md`: stop the server, preserve a pre-restore backup, stage and atomically replace the configured database, remove stale WAL/SHM sidecars while stopped, then verify normal startup and readiness. Keep backups private; database contents are not encrypted at rest. The procedure does not restore server keys, configuration, peer state or client vaults.
+
+!! Implementation
+`internal/adapters/storage/sqlite.Store.Backup` uses SQLite `VACUUM INTO`, private permissions, sync and no-replace publication. `cmd/acord-server/main.go` exposes the operator command. Tests: `go test ./internal/adapters/storage/sqlite ./cmd/acord-server`.
+
+!! Related
+- [[Server Process Contract]]
+- [[Server Command Scaffold]]
+- `docs/development/MILESTONE-5-PLAN.md`

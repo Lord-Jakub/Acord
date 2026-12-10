@@ -113,6 +113,31 @@ func run(args []string) int {
 			return 4
 		}
 		return 0
+	case "database":
+		if len(args) < 2 || args[1] != "backup" {
+			return usageError("database requires backup")
+		}
+		values, help, err := parseOptions(args[2:], map[string]bool{"--config": true, "--destination": true})
+		if help {
+			fmt.Fprintln(os.Stdout, "Usage: acord-server database backup --config PATH --destination PATH")
+			return 0
+		}
+		if err != nil {
+			return usageError(err.Error())
+		}
+		if values["--config"] == "" || values["--destination"] == "" {
+			return usageError("--config and --destination are required")
+		}
+		if err := databaseBackup(values["--config"], values["--destination"]); err != nil {
+			fmt.Fprintln(os.Stderr, "acord-server:", err)
+			var code exitError
+			if errors.As(err, &code) {
+				return code.code
+			}
+			return 4
+		}
+		fmt.Fprintf(os.Stdout, "Database backup created: %s\n", values["--destination"])
+		return 0
 	case "run":
 		if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
 			fmt.Fprintln(os.Stdout, "Usage: acord-server run --config PATH [--identity-passphrase-file PATH]")
@@ -155,7 +180,35 @@ func usageError(message string) int {
 	return 2
 }
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: acord-server <command> [options]\n\nCommands:\n  identity init --keystore PATH\n  identity restore --keystore PATH\n  community set-owner --config PATH --user-id ID\n  run --config PATH [--identity-passphrase-file PATH]")
+	fmt.Fprintln(w, "Usage: acord-server <command> [options]\n\nCommands:\n  identity init --keystore PATH\n  identity restore --keystore PATH\n  community set-owner --config PATH --user-id ID\n  database backup --config PATH --destination PATH\n  run --config PATH [--identity-passphrase-file PATH]")
+}
+
+func databaseBackup(configPath, destination string) (result error) {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return exitError{2, err.Error()}
+	}
+	if cfg.ConfigVersion < 2 {
+		return exitError{2, "database backup requires config version 2 or later"}
+	}
+	info, err := os.Stat(cfg.Storage.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("inspect user database: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("user database is not a regular file")
+	}
+	store, err := sqliteadapter.Open(context.Background(), cfg.Storage.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("open user database (stop the server first): %w", err)
+	}
+	defer func() {
+		result = errors.Join(result, store.Close())
+	}()
+	if err := store.Backup(context.Background(), destination); err != nil {
+		return fmt.Errorf("create database backup: %w", err)
+	}
+	return nil
 }
 
 func communitySetOwner(configPath, userID string) error {
