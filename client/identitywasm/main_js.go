@@ -66,6 +66,8 @@ func call(_ js.Value, args []js.Value) (result any) {
 		value, err = signRegistration(payload)
 	case "signLogin":
 		value, err = signLogin(payload)
+	case "signCommunityJoin":
+		value, err = signCommunityJoin(payload)
 	case "lock":
 		if active != nil {
 			active.Destroy()
@@ -79,6 +81,59 @@ func call(_ js.Value, args []js.Value) (result any) {
 		return encode(map[string]any{"error": err.Error()})
 	}
 	return encode(value)
+}
+
+type communityJoinChallengeJSON struct {
+	CommunityServerID            string `json:"community_server_id"`
+	CommunityID                  string `json:"community_id"`
+	UserID                       string `json:"user_id"`
+	HomeServerID                 string `json:"home_server_id"`
+	RootPublicKey                string `json:"root_public_key"`
+	CommunityServerRootPublicKey string `json:"community_server_root_public_key"`
+	ChallengeID                  string `json:"challenge_id"`
+	Nonce                        string `json:"nonce"`
+	IssuedAt                     uint64 `json:"issued_at"`
+	ExpiresAt                    uint64 `json:"expires_at"`
+	ServerSignature              string `json:"server_signature"`
+}
+
+func signCommunityJoin(payload map[string]json.RawMessage) (any, error) {
+	if active == nil {
+		return nil, errors.New("unlock the identity first")
+	}
+	var value communityJoinChallengeJSON
+	if err := json.Unmarshal(payload["challenge"], &value); err != nil {
+		return nil, errors.New("invalid community join challenge")
+	}
+	root, err := decodeFixed(value.RootPublicKey, 32)
+	if err != nil {
+		return nil, err
+	}
+	serverRoot, err := decodeFixed(value.CommunityServerRootPublicKey, 32)
+	if err != nil {
+		return nil, err
+	}
+	challengeID, err := decodeFixed(value.ChallengeID, 16)
+	if err != nil {
+		return nil, err
+	}
+	nonce, err := decodeFixed(value.Nonce, 32)
+	if err != nil {
+		return nil, err
+	}
+	signature, err := decodeFixed(value.ServerSignature, 64)
+	if err != nil {
+		return nil, err
+	}
+	challenge := useridentity.CommunityJoinChallenge{CommunityServerID: value.CommunityServerID, CommunityID: value.CommunityID, UserID: value.UserID, HomeServerID: value.HomeServerID,
+		RootPublicKey: root, CommunityServerRootPublicKey: serverRoot, IssuedAt: value.IssuedAt, ExpiresAt: value.ExpiresAt, ServerSignature: signature}
+	copy(challenge.ChallengeID[:], challengeID)
+	copy(challenge.Nonce[:], nonce)
+	proof, err := active.SignCommunityJoin(challenge, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"signature": encodeString(proof)}, nil
 }
 
 func cacheRecord(payload map[string]json.RawMessage, encrypt bool) (any, error) {

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -21,6 +22,7 @@ import (
 	"github.com/Lord-Jakub/Acord/internal/community"
 	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/messaging"
+	"github.com/Lord-Jakub/Acord/internal/serverdescriptor"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
 	"github.com/Lord-Jakub/Acord/internal/useridentity"
 )
@@ -240,6 +242,162 @@ func TestRegisterLoginSendEditDeleteMessage(t *testing.T) {
 	unauthorized := doJSON(t, handler, http.MethodGet, "/api/v1/me", nil, session.Token)
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session status=%d", unauthorized.Code)
+	}
+}
+
+func TestFederatedJoinCreatesScopedSessionAndAllowsCommunityMessaging(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqliteadapter.Open(ctx, filepath.Join(t.TempDir(), "private", "federated.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.EnsureCommunity(ctx, "Remote Community"); err != nil {
+		t.Fatal(err)
+	}
+	serverSeed := bytes.Repeat([]byte{0x61}, 32)
+	serverKey := ed25519.NewKeyFromSeed(serverSeed)
+	serverID, _ := identity.ServerID(serverKey[32:])
+	accounts, err := useraccount.NewService(store, serverSeed, true, useraccount.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer accounts.Close()
+	communities, _ := community.NewService(store)
+	authorizer, _ := NewAuthorizer(store, communities)
+	messages, _ := messaging.NewService(store, authorizer, 1<<20)
+	homeSeed := bytes.Repeat([]byte{0x62}, 32)
+	homeKey := ed25519.NewKeyFromSeed(homeSeed)
+	homeID, _ := identity.ServerID(homeKey[32:])
+	homeDescriptor, err := serverdescriptor.Create(homeSeed, 1, uint64(time.Now().Unix()), uint64(time.Now().Unix())+3600, []string{"/ip4/127.0.0.1/tcp/4100/p2p/12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5"}, []string{"acord/federation/1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, _, err := useridentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remote.Destroy()
+	api, err := New(Options{Accounts: accounts, Communities: communities, Messages: messages, ServerID: serverID, ServerRootPublic: serverKey[32:], RegistrationMode: "open", MessageMaxBytes: 1 << 20,
+		RemoteMembers: store, FederatedMembership: "open", CommitHomeDescriptor: func([]byte, []byte, uint64) error { return nil },
+		SignCommunityChallenge: func(payload []byte) []byte { return ed25519.Sign(serverKey, payload) },
+		CurrentDescriptor:      func() ([]byte, []byte) { return []byte{1}, make([]byte, 64) },
+		FetchHomeProfile: func(_ context.Context, d serverdescriptor.Descriptor, userID string, nonce []byte) (useraccount.RemoteProfile, error) {
+			if d.ServerID != homeID || userID != remote.UserID() || len(nonce) != 32 {
+				return useraccount.RemoteProfile{}, errors.New("lookup mismatch")
+			}
+			return useraccount.RemoteProfile{UserID: userID, HomeServerID: homeID, Username: "federated_user", HomeRootPublicKey: homeKey[32:], UserRootPublicKey: remote.PublicKey(), RegisteredAtMS: 1, ProfileUpdatedAtMS: 1}, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := api.Handler()
+	communityView, err := communities.Public(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	challengeResponse := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/join-challenges", map[string]any{"root_public_key": b64(remote.PublicKey()), "home_server_descriptor": map[string]any{"payload_cbor": b64(homeDescriptor.Payload), "signature": b64(homeDescriptor.Signature)}}, "")
+	if challengeResponse.Code != 200 {
+		t.Fatalf("challenge status=%d body=%s", challengeResponse.Code, challengeResponse.Body.String())
+	}
+	failedChallenge := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/join-challenges", map[string]any{"root_public_key": b64(remote.PublicKey()), "home_server_descriptor": map[string]any{"payload_cbor": b64(homeDescriptor.Payload), "signature": b64(homeDescriptor.Signature)}}, "")
+	if failedChallenge.Code != http.StatusOK {
+		t.Fatalf("second challenge status=%d body=%s", failedChallenge.Code, failedChallenge.Body.String())
+	}
+	var failedChallengeBody struct {
+		ChallengeID string `json:"challenge_id"`
+	}
+	if err := json.Unmarshal(failedChallenge.Body.Bytes(), &failedChallengeBody); err != nil {
+		t.Fatal(err)
+	}
+	failedJoin := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/memberships", map[string]any{"challenge_id": failedChallengeBody.ChallengeID, "signature": b64(make([]byte, ed25519.SignatureSize))}, "")
+	if failedJoin.Code != http.StatusBadRequest {
+		t.Fatalf("invalid join proof status=%d body=%s", failedJoin.Code, failedJoin.Body.String())
+	}
+	replayJoin := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/memberships", map[string]any{"challenge_id": failedChallengeBody.ChallengeID, "signature": b64(make([]byte, ed25519.SignatureSize))}, "")
+	if replayJoin.Code != http.StatusConflict {
+		t.Fatalf("replayed failed challenge status=%d body=%s", replayJoin.Code, replayJoin.Body.String())
+	}
+	var payload struct {
+		CommunityServerID                                              string `json:"community_server_id"`
+		CommunityID                                                    string `json:"community_id"`
+		UserID                                                         string `json:"user_id"`
+		HomeServerID                                                   string `json:"home_server_id"`
+		RootPublicKey, ServerRoot, ChallengeID, Nonce, ServerSignature string
+		IssuedAt, ExpiresAt                                            uint64
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(challengeResponse.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	decodeField := func(name string) string { var v string; _ = json.Unmarshal(raw[name], &v); return v }
+	decodeNumber := func(name string) uint64 { var v uint64; _ = json.Unmarshal(raw[name], &v); return v }
+	payload.CommunityServerID = decodeField("community_server_id")
+	payload.CommunityID = decodeField("community_id")
+	payload.UserID = decodeField("user_id")
+	payload.HomeServerID = decodeField("home_server_id")
+	challengeID, _ := base64.RawURLEncoding.DecodeString(decodeField("challenge_id"))
+	nonce, _ := base64.RawURLEncoding.DecodeString(decodeField("nonce"))
+	sig, _ := base64.RawURLEncoding.DecodeString(decodeField("server_signature"))
+	joinChallenge := useridentity.CommunityJoinChallenge{CommunityServerID: payload.CommunityServerID, CommunityID: payload.CommunityID, UserID: payload.UserID, HomeServerID: payload.HomeServerID, RootPublicKey: remote.PublicKey(), CommunityServerRootPublicKey: serverKey[32:], IssuedAt: decodeNumber("issued_at"), ExpiresAt: decodeNumber("expires_at"), ServerSignature: sig}
+	copy(joinChallenge.ChallengeID[:], challengeID)
+	copy(joinChallenge.Nonce[:], nonce)
+	proof, err := remote.SignCommunityJoin(joinChallenge, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/memberships", map[string]any{"challenge_id": b64(challengeID), "signature": b64(proof)}, "")
+	if joined.Code != http.StatusCreated {
+		t.Fatalf("join status=%d body=%s", joined.Code, joined.Body.String())
+	}
+	var response struct {
+		Session struct {
+			Token string `json:"token"`
+		} `json:"session"`
+	}
+	if err := json.Unmarshal(joined.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Session.Token == "" {
+		t.Fatal("community token missing")
+	}
+	channels := doJSON(t, handler, http.MethodGet, "/api/v2/communities/"+communityView.ID+"/channels", nil, response.Session.Token)
+	if channels.Code != 200 {
+		t.Fatalf("scoped channels status=%d body=%s", channels.Code, channels.Body.String())
+	}
+	membership := doJSON(t, handler, http.MethodGet, "/api/v2/communities/"+communityView.ID+"/membership", nil, response.Session.Token)
+	if membership.Code != 200 {
+		t.Fatalf("membership status=%d body=%s", membership.Code, membership.Body.String())
+	}
+	memberProfile := doJSON(t, handler, http.MethodGet, "/api/v2/communities/"+communityView.ID+"/members/"+remote.UserID(), nil, response.Session.Token)
+	if memberProfile.Code != 200 {
+		t.Fatalf("member profile status=%d body=%s", memberProfile.Code, memberProfile.Body.String())
+	}
+	refresh := doJSON(t, handler, http.MethodPost, "/api/v2/communities/"+communityView.ID+"/members/"+remote.UserID()+"/profile-refresh", map[string]any{}, response.Session.Token)
+	if refresh.Code != 200 {
+		t.Fatalf("profile refresh status=%d body=%s", refresh.Code, refresh.Body.String())
+	}
+	var channelValues []community.Channel
+	if err := json.Unmarshal(channels.Body.Bytes(), &channelValues); err != nil || len(channelValues) == 0 {
+		t.Fatalf("decode channels: %v", err)
+	}
+	messagePath := "/api/v2/communities/" + communityView.ID + "/channels/" + channelValues[0].ID + "/messages"
+	message := doJSONWithHeader(t, handler, http.MethodPost, messagePath, map[string]any{"body": "federated message"}, response.Session.Token, "Idempotency-Key", "d5318a6e-0e19-4e15-8d7f-7d501e820a7a")
+	if message.Code != http.StatusCreated || !strings.Contains(message.Body.String(), remote.UserID()) {
+		t.Fatalf("remote message status=%d body=%s", message.Code, message.Body.String())
+	}
+	if other := doJSON(t, handler, http.MethodGet, "/api/v2/communities/another-community/channels", nil, response.Session.Token); other.Code != 401 {
+		t.Fatalf("cross-community token status=%d", other.Code)
+	}
+	leavePath := "/api/v2/communities/" + communityView.ID + "/membership"
+	if leave := doJSON(t, handler, http.MethodDelete, leavePath, nil, response.Session.Token); leave.Code != http.StatusNoContent {
+		t.Fatalf("leave status=%d body=%s", leave.Code, leave.Body.String())
+	}
+	if leave := doJSON(t, handler, http.MethodDelete, leavePath, nil, response.Session.Token); leave.Code != http.StatusNoContent {
+		t.Fatalf("repeated leave status=%d", leave.Code)
+	}
+	if channels := doJSON(t, handler, http.MethodGet, "/api/v2/communities/"+communityView.ID+"/channels", nil, response.Session.Token); channels.Code != 403 {
+		t.Fatalf("removed membership retained channel access: %d", channels.Code)
 	}
 }
 

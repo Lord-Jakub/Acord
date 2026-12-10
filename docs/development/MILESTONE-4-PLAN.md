@@ -1,6 +1,6 @@
 # Milestone 4 Plan — Networked Two-Server Prototype
 
-- **Status:** Implementation in progress; config v4, peer-state v2, signed descriptors, authenticated federation streams, `descriptor.get` and bounded `peer.list` are implemented. Product and topology decisions are recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md).
+- **Status:** Milestone 4 implementation is complete. Independent-process federation, community join, message locality, restart persistence and route-policy behavior pass; frontend type/build checks pass. Interactive browser/Wails review and live WebSocket reconnect verification remain validation follow-ups. Product and topology decisions are recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md).
 - **Goal:** A user registered on home server A joins a community on independently operated server B, reads/sends messages there using the same identity, and can inspect other members' profiles.
 - **Canonical protocol specifications:** [server descriptor v1](../protocols/server-descriptor-v1.md), [federation v1](../protocols/federation-v1.md), [cross-server membership v1](../protocols/cross-server-membership-v1.md), and [federated community client API v1](../protocols/federated-community-v1.md).
 - **System boundaries:** [architecture overview](../architecture/overview.md), [server identity and handshake v1](../protocols/server-identity-and-handshake-v1.md), [user identity v1](../protocols/user-identity-v1.md), [community and messaging v1](../protocols/community-messaging-v1.md), [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md).
@@ -57,8 +57,8 @@ Fixtures in [`../protocols/test-vectors/milestone-4-v1.json`](../protocols/test-
 3. Add SQLite schema migration 3 for community memberships keyed by stable `user_id` independently of local `users` rows, scoped sessions, remote profile snapshots and media, and peer-state format v2 migration for descriptor high-water marks. Test migration from the current M3 schema and rollback/atomicity.
 4. Implement API v2 community join challenges, proof checks, home-profile verification, membership authorization and community-scoped session tickets.
 5. Implement client server selection for a known community endpoint, server identity confirmation, home identity reuse, community chat, message author profile/avatar rendering and clickable profile view.
-6. Exercise failure paths and restart/reconnect/history catch-up with two independent local server processes. Confirm A has no copy of B's community messages.
-7. Synchronize architecture/status/wiki documentation, run `make check`, frontend checks/build and a complete local two-server desktop/web journey.
+6. Exercise failure paths and restart/history persistence with independent local server processes. Confirm A has no copy of B's community messages. Verify live WebSocket reconnect behavior in a browser or desktop session.
+7. Synchronize architecture/status/wiki documentation, run `make check` and frontend checks/build, then review the client journey interactively.
 
 ## 5. Acceptance criteria
 
@@ -91,7 +91,11 @@ The M4 peer mesh is a bounded partial mesh, not all-to-all connectivity. Default
 - [x] Handshake identity is bound to the exact live libp2p connection; authenticated `descriptor.get` and bounded `peer.list` streams are wired into the server.
 - [x] Route-policy-aware literal-IP descriptor dialing and bounded discovery queue/concurrency/rate limits.
 - [x] Three-node transitive descriptor exchange and dialing at the adapter level.
-- [ ] Independent-process runbook, restart persistence and route-policy rejection verification.
-- [ ] Cross-server membership, home-profile federation/snapshots and community-hosted client journey.
+- [x] Nonce-bound signed home-profile payload encoding, verification, and authenticated `user.profile.get` response from the home server, including active-account filtering, avatar digest validation, and per-peer request limits.
+- [x] SQLite migration 3 preserves M3 membership/message data while enabling remote member/message IDs; atomic remote membership/profile snapshot storage and leave cleanup are implemented.
+- [x] Independent-process runbook, restart persistence and route-policy rejection verification.
+- [x] Cross-server join challenge/proof verification, API v2 scoped sessions and membership-checked authorization, home-profile lookup/cache integration, profile refresh, and client join/message/profile flows are implemented.
+- [x] Independent-process join/message journey, three-node process-level descriptor restart verification, community database restart/history persistence and route-policy rejection.
+- [ ] Interactive browser/Wails journey and live federated WebSocket disconnect/reconnect verification. The federated event path and history refresh are implemented; manual UI review remains.
 
 The v1 contracts below are ready for implementation. Changes to observable behavior require updating the protocol version or an explicit compatible extension before code relies on them.

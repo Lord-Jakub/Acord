@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	crand "crypto/rand"
@@ -24,6 +25,7 @@ import (
 
 	libp2padapter "github.com/Lord-Jakub/Acord/internal/adapters/network/libp2p"
 	sqliteadapter "github.com/Lord-Jakub/Acord/internal/adapters/storage/sqlite"
+	"github.com/Lord-Jakub/Acord/internal/avatar"
 	"github.com/Lord-Jakub/Acord/internal/clientapi"
 	"github.com/Lord-Jakub/Acord/internal/community"
 	"github.com/Lord-Jakub/Acord/internal/config"
@@ -411,6 +413,12 @@ func serve(configPath, passFile string) error {
 	var apiHTTP *http.Server
 	var apiErr chan error
 	var clientAPIHandler http.Handler
+	var clientAPI *clientapi.API
+	var profileProvider federation.ProfileProvider
+	var currentDescriptor serverdescriptor.Descriptor
+	var node *libp2padapter.Node
+	var policy peerproto.Policy
+	var handler *peerproto.Handler
 	if cfg.ConfigVersion >= 2 {
 		accountStore, err := sqliteadapter.Open(ctx, cfg.Storage.DatabasePath)
 		if err != nil {
@@ -437,6 +445,35 @@ func serve(configPath, passFile string) error {
 				slog.Error("close user database", "error", err)
 			}
 		}()
+		profileProvider = func(profileCtx context.Context, userID string, nonce []byte) ([]byte, []byte, []byte, uint64) {
+			account, profileErr := accountService.GetProfile(profileCtx, userID)
+			if errors.Is(profileErr, useraccount.ErrNotFound) || profileErr == nil && account.Status != useraccount.Active {
+				return nil, nil, nil, 4
+			}
+			if profileErr != nil {
+				return nil, nil, nil, 6
+			}
+			profile := federation.HomeProfile{HomeServerID: account.HomeServerID, UserID: account.UserID,
+				UserRootPublicKey: account.RootPublicKey, Username: account.Username, DisplayName: account.DisplayName, Bio: account.Bio,
+				RegisteredAtMS: uint64(account.RegisteredAt) * 1000, ProfileUpdatedAtMS: accountTimestampMillis(account.ProfileUpdatedAt),
+				Nonce: append([]byte(nil), nonce...), IssuedAt: uint64(time.Now().Unix()), ExpiresAt: uint64(time.Now().Unix()) + 120}
+			var image []byte
+			if account.AvatarRef != nil {
+				avatar, avatarErr := accountService.GetAvatar(profileCtx, *account.AvatarRef)
+				if avatarErr != nil {
+					return nil, nil, nil, 6
+				}
+				profile.AvatarRef = account.AvatarRef
+				profile.AvatarMediaType = &avatar.MediaType
+				profile.AvatarSHA256 = avatar.Digest
+				image = avatar.Bytes
+			}
+			payload, signature, signErr := federation.SignHomeProfile(profile, secrets.RootSeed)
+			if signErr != nil {
+				return nil, nil, nil, 8
+			}
+			return payload, signature, image, 0
+		}
 		if cfg.ConfigVersion >= 3 {
 			communityService, err := community.NewService(accountStore)
 			if err != nil {
@@ -463,18 +500,90 @@ func serve(configPath, passFile string) error {
 			}
 			rootPublicForAPI := append(ed25519.PublicKey(nil), rootPublic...)
 			clear(rootPublic)
-			api, err := clientapi.New(clientapi.Options{Accounts: accountService, Communities: communityService, Messages: messageService,
+			apiOptions := clientapi.Options{Accounts: accountService, Communities: communityService, Messages: messageService,
 				ServerID: serverID, ServerRootPublic: rootPublicForAPI,
-				RegistrationMode: cfg.Registration.Mode, MessageMaxBytes: cfg.Messages.MaxBodyBytes, AllowedOrigins: cfg.Web.AllowedOrigins})
+				RegistrationMode: cfg.Registration.Mode, MessageMaxBytes: cfg.Messages.MaxBodyBytes, AllowedOrigins: cfg.Web.AllowedOrigins,
+				FederatedMembership: cfg.Community.FederatedMembership, RemoteMembers: accountStore,
+				CurrentDescriptor: func() ([]byte, []byte) { return currentDescriptor.Payload, currentDescriptor.Signature },
+				SignCommunityChallenge: func(payload []byte) []byte {
+					key := ed25519.NewKeyFromSeed(secrets.RootSeed)
+					defer clear(key)
+					return ed25519.Sign(key, payload)
+				},
+				CommitHomeDescriptor: func(payload, signature []byte, now uint64) error {
+					_, err := store.CommitDescriptor(payload, signature, now)
+					return err
+				},
+				FetchHomeProfile: func(fetchCtx context.Context, d serverdescriptor.Descriptor, userID string, nonce []byte) (useraccount.RemoteProfile, error) {
+					if node == nil || handler == nil {
+						return useraccount.RemoteProfile{}, errors.New("network is not ready")
+					}
+					if !node.HasAuthenticatedServer(d.ServerID) {
+						if err := node.DialDescriptor(fetchCtx, d, cfg.Network.AllowPrivatePeerRoutes, policy, handler); err != nil {
+							return useraccount.RemoteProfile{}, fmt.Errorf("dial home descriptor: %w", err)
+						}
+					}
+					peerID, ok := node.PeerIDForServer(d.ServerID)
+					if !ok {
+						return useraccount.RemoteProfile{}, errors.New("home server has no authenticated live connection")
+					}
+					stream, remoteID, err := node.OpenFederationStream(fetchCtx, peerID)
+					if err != nil {
+						return useraccount.RemoteProfile{}, err
+					}
+					if remoteID != d.ServerID {
+						_ = stream.Reset()
+						return useraccount.RemoteProfile{}, errors.New("authenticated home identity mismatch")
+					}
+					response, err := federation.Request(stream, "user.profile.get", []any{userID, nonce})
+					if err != nil {
+						return useraccount.RemoteProfile{}, err
+					}
+					items, ok := response.([]any)
+					if !ok || len(items) != 3 {
+						return useraccount.RemoteProfile{}, &clientapi.HomeProfileInvalidError{Cause: errors.New("malformed home profile response")}
+					}
+					profileBytes, ok1 := items[0].([]byte)
+					signature, ok2 := items[1].([]byte)
+					var image []byte
+					if items[2] != nil {
+						image, ok = items[2].([]byte)
+						if !ok {
+							return useraccount.RemoteProfile{}, &clientapi.HomeProfileInvalidError{Cause: errors.New("malformed avatar bytes")}
+						}
+					}
+					if !ok1 || !ok2 {
+						return useraccount.RemoteProfile{}, &clientapi.HomeProfileInvalidError{Cause: errors.New("malformed profile attestation")}
+					}
+					profile, err := federation.VerifyHomeProfile(profileBytes, signature, image, d.ServerID, d.RootPublicKey, nonce, time.Now())
+					if err != nil {
+						return useraccount.RemoteProfile{}, &clientapi.HomeProfileInvalidError{Cause: err}
+					}
+					if profile.AvatarRef != nil {
+						normalized, normErr := avatar.Normalize(profile.Avatar, *profile.AvatarMediaType)
+						if normErr != nil || !bytes.Equal(normalized.Bytes, profile.Avatar) {
+							return useraccount.RemoteProfile{}, &clientapi.HomeProfileInvalidError{Cause: errors.New("home avatar is not normalized")}
+						}
+					}
+					remote := useraccount.RemoteProfile{UserID: profile.UserID, HomeServerID: profile.HomeServerID, Username: profile.Username, HomeRootPublicKey: profile.HomeRootPublicKey, UserRootPublicKey: profile.UserRootPublicKey,
+						DisplayName: profile.DisplayName, Bio: profile.Bio, AvatarRef: profile.AvatarRef, AvatarMediaType: profile.AvatarMediaType, AvatarSHA256: profile.AvatarSHA256, AvatarBytes: profile.Avatar, RegisteredAtMS: int64(profile.RegisteredAtMS), ProfileUpdatedAtMS: int64(profile.ProfileUpdatedAtMS)}
+					return remote, nil
+				},
+			}
+			if cfg.ConfigVersion < 4 {
+				apiOptions.CommitHomeDescriptor = nil
+				apiOptions.FetchHomeProfile = nil
+			}
+			clientAPI, err = clientapi.New(apiOptions)
 			clear(rootPublicForAPI)
 			if err != nil {
 				_ = healthListener.Close()
 				return exitError{4, fmt.Sprintf("initialize client API: %v", err)}
 			}
-			clientAPIHandler = api.Handler()
+			clientAPIHandler = clientAPI.Handler()
 		}
 	}
-	node, err := libp2padapter.New(secrets.HostSeed)
+	node, err = libp2padapter.New(secrets.HostSeed)
 	if err != nil {
 		_ = healthListener.Close()
 		return exitError{4, err.Error()}
@@ -501,13 +610,13 @@ func serve(configPath, passFile string) error {
 		_ = healthListener.Close()
 		return exitError{4, err.Error()}
 	}
-	policy := buildPolicy(cfg)
+	policy = buildPolicy(cfg)
 	var discoveryQueue *federation.DiscoveryDialQueue
 	autoConnectDiscovered := cfg.ConfigVersion >= 4 && cfg.Network.AutoConnectDiscoveredPeers != nil && *cfg.Network.AutoConnectDiscoveredPeers
 	if autoConnectDiscovered {
 		discoveryQueue = federation.NewDiscoveryDialQueue()
 	}
-	handler := peerproto.NewHandler(local, policy, store)
+	handler = peerproto.NewHandler(local, policy, store)
 	node.InstallHandshake(handler)
 	if err := node.Listen(cfg.Network.ListenMultiaddrs); err != nil {
 		_ = node.Close()
@@ -518,14 +627,15 @@ func serve(configPath, passFile string) error {
 		endpoints := node.Addrs()
 		sort.Strings(endpoints)
 		now := uint64(time.Now().Unix())
-		localDescriptor, err := serverdescriptor.Create(secrets.RootSeed, seq, now, now+serverdescriptor.MaxValiditySeconds, endpoints, []string{"acord/federation/1"})
+		currentDescriptor, err = serverdescriptor.Create(secrets.RootSeed, seq, now, now+serverdescriptor.MaxValiditySeconds, endpoints, []string{"acord/federation/1"})
 		if err != nil {
 			_ = node.Close()
 			_ = healthListener.Close()
 			return exitError{4, fmt.Sprintf("create local server descriptor: %v", err)}
 		}
 		peerExchangeEnabled := cfg.Network.PeerExchangeEnabled != nil && *cfg.Network.PeerExchangeEnabled
-		federationHandler := federation.NewHandler(store, func() (serverdescriptor.Descriptor, bool) { return localDescriptor, true }, node.AuthenticatedPeers, peerExchangeEnabled)
+		federationHandler := federation.NewHandler(store, func() (serverdescriptor.Descriptor, bool) { return currentDescriptor, true }, node.AuthenticatedPeers, peerExchangeEnabled)
+		federationHandler.SetProfileProvider(profileProvider)
 		node.InstallFederation(func(stream libnetwork.Stream, remoteServerID string) {
 			if err := federationHandler.Handle(stream, remoteServerID); err != nil {
 				slog.Warn("federation request failed", "server_id", remoteServerID, "error", err)
@@ -653,6 +763,18 @@ func serve(configPath, passFile string) error {
 		slog.Warn("network shutdown returned error", "error", closeErr)
 	}
 	return nil
+}
+
+func accountTimestampMillis(value int64) uint64 {
+	if value <= 0 {
+		return 0
+	}
+	// Account registration and text profile edits historically store Unix
+	// seconds; avatar replacement stores milliseconds in the same column.
+	if value < 100_000_000_000 {
+		return uint64(value) * 1000
+	}
+	return uint64(value)
 }
 
 func refreshFederatedPeer(ctx context.Context, node *libp2padapter.Node, store *peerstate.Store, remotePeerID, localServerID, expectedServerID string, peerExchangeEnabled, autoConnect bool, discoveryQueue *federation.DiscoveryDialQueue, logger *slog.Logger) {

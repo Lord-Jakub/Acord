@@ -87,6 +87,8 @@ A user joining a remote community authenticates control of their identity. The c
 
 The remote community does not become the user's home server and does not gain authority over the user's global identity or private inbox.
 
+Milestone 4 binds that journey to a separate API v2 session scoped to one community. The user proves root-key control directly to the community server; that server fetches a nonce-bound signed profile from the verified home descriptor and persists membership/profile together. Community message history, edits and tombstones remain at the community host. See the [cross-server membership contract](../protocols/cross-server-membership-v1.md) and [federated community contract](../protocols/federated-community-v1.md).
+
 Each community independently controls:
 
 - Membership admission and removal.

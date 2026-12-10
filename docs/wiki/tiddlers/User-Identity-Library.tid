@@ -9,10 +9,10 @@ Implemented v1 derivation and proof operations. Platform secure key-vault storag
 `internal/useridentity` in module `github.com/Lord-Jakub/Acord`.
 
 !! Responsibility
-Implements client-held Ed25519 identity generation/recovery, canonical user IDs, validation of signed server challenges, deterministic CBOR proof construction and proof verification. It remains separate from `internal/identity`, which represents the server root key and server IDs.
+Implements client-held Ed25519 identity generation/recovery, canonical user IDs, validation of signed server challenges, deterministic CBOR proof construction and proof verification, including the Milestone 4 community-bound join proof. It remains separate from `internal/identity`, which represents the server root key and server IDs.
 
 !! Important entry points
-`New`, `Restore`, `Identity.Destroy`, `UserID`, `ValidateUserID`, `VerifyServerChallenge`, `SignRegistration`, `SignLogin`, `VerifyRegistrationProof`, `VerifyLoginProof`, `ValidateProfile`.
+`New`, `Restore`, `Identity.Destroy`, `UserID`, `ValidateUserID`, `VerifyServerChallenge`, `SignRegistration`, `SignLogin`, `SignCommunityJoin`, `VerifyCommunityJoin`, `ValidateProfile`.
 
 !! Dependencies and invariants
 Uses the existing BIP-39, HKDF-SHA-256, Ed25519 and canonical CBOR libraries. The private key is unexported and never serialized; callers must verify the intended server ID before signatures, and Go memory clearing is best effort.

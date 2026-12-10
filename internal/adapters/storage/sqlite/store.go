@@ -4,6 +4,7 @@ package sqlite
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"errors"
@@ -16,9 +17,11 @@ import (
 	"time"
 
 	"github.com/Lord-Jakub/Acord/internal/community"
+	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/messaging"
 	"github.com/Lord-Jakub/Acord/internal/securefile"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
+	"github.com/Lord-Jakub/Acord/internal/useridentity"
 	"modernc.org/sqlite"
 )
 
@@ -27,7 +30,7 @@ var migrationFiles embed.FS
 
 const (
 	databaseBusyTimeout = 5 * time.Second
-	currentSchema       = 2
+	currentSchema       = 3
 )
 
 // ErrBusy indicates that SQLite could not acquire the database within its
@@ -347,6 +350,19 @@ func (s *Store) GetCommunity(ctx context.Context, userID string) (community.Comm
 	if role.Valid {
 		parsed := community.Role(role.String)
 		result.MemberRole = &parsed
+	}
+	return result, nil
+}
+
+// GetPublicCommunity returns the singleton's public name and identifier without membership data.
+func (s *Store) GetPublicCommunity(ctx context.Context) (community.Community, error) {
+	var result community.Community
+	err := s.db.QueryRowContext(ctx, `SELECT community_id,display_name,owner_user_id FROM communities WHERE singleton=1`).Scan(&result.ID, &result.DisplayName, &result.OwnerUserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return result, community.ErrNotFound
+	}
+	if err != nil {
+		return result, accountOperationError("read public community", err)
 	}
 	return result, nil
 }
@@ -737,6 +753,145 @@ func (s *Store) GetByUsername(ctx context.Context, username string) (useraccount
 		registered_at, profile_updated_at, account_status FROM users WHERE username = ? COLLATE BINARY`, username)
 }
 
+// JoinFederated atomically activates community membership and stores the
+// already verified home profile snapshot. Existing membership keeps its role
+// and join timestamp while its verified profile may be refreshed.
+func (s *Store) JoinFederated(ctx context.Context, profile useraccount.RemoteProfile, joinedAtMS int64) (bool, error) {
+	if joinedAtMS < 0 || profile.ProfileObservedAtMS < 0 || profile.RegisteredAtMS < 0 || profile.ProfileUpdatedAtMS < profile.RegisteredAtMS {
+		return false, errors.New("remote profile timestamps are invalid")
+	}
+	if len(profile.HomeRootPublicKey) != 32 || len(profile.UserRootPublicKey) != 32 {
+		return false, errors.New("remote profile keys are invalid")
+	}
+	if len(profile.HomeDescriptorPayload) == 0 || len(profile.HomeDescriptorPayload) > 16<<10 || len(profile.HomeDescriptorSignature) != 64 {
+		return false, errors.New("remote profile home descriptor is invalid")
+	}
+	homeID, err := identity.ServerID(profile.HomeRootPublicKey)
+	if err != nil || homeID != profile.HomeServerID {
+		return false, errors.New("remote profile home identity mismatch")
+	}
+	userID, err := useridentity.UserID(profile.UserRootPublicKey)
+	if err != nil || userID != profile.UserID {
+		return false, errors.New("remote profile user identity mismatch")
+	}
+	if err := useridentity.ValidateProfile(profile.Username, profile.DisplayName, profile.Bio); err != nil {
+		return false, err
+	}
+	if profile.AvatarRef == nil {
+		if profile.AvatarMediaType != nil || profile.AvatarSHA256 != nil || profile.AvatarBytes != nil {
+			return false, errors.New("remote avatar fields are incomplete")
+		}
+	} else {
+		if profile.AvatarMediaType == nil || (*profile.AvatarMediaType != "image/png" && *profile.AvatarMediaType != "image/jpeg") || len(profile.AvatarSHA256) != sha256.Size || len(profile.AvatarBytes) == 0 || len(profile.AvatarBytes) > 1<<20 {
+			return false, errors.New("remote avatar fields are invalid")
+		}
+		digest := sha256.Sum256(profile.AvatarBytes)
+		if string(digest[:]) != string(profile.AvatarSHA256) {
+			return false, errors.New("remote avatar digest mismatch")
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, accountOperationError("federated join", err)
+	}
+	defer tx.Rollback()
+	var communityID string
+	if err := tx.QueryRowContext(ctx, `SELECT community_id FROM communities WHERE singleton = 1`).Scan(&communityID); err != nil {
+		return false, accountOperationError("load community for federated join", err)
+	}
+	inserted, err := tx.ExecContext(ctx, `INSERT INTO memberships (community_id,user_id,role,joined_at_ms) VALUES (?,?,'member',?) ON CONFLICT (community_id,user_id) DO NOTHING`, communityID, profile.UserID, joinedAtMS)
+	if err != nil {
+		return false, mapConstraint(err)
+	}
+	rows, err := inserted.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO remote_profiles
+		(user_id,home_server_id,home_root_public_key,home_descriptor_payload,home_descriptor_signature,user_root_public_key,username,display_name,bio,registered_at_ms,profile_updated_at_ms,avatar_ref,avatar_media_type,avatar_sha256,avatar_bytes,profile_observed_at_ms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+		home_server_id=excluded.home_server_id,home_root_public_key=excluded.home_root_public_key,home_descriptor_payload=excluded.home_descriptor_payload,home_descriptor_signature=excluded.home_descriptor_signature,user_root_public_key=excluded.user_root_public_key,
+		username=excluded.username,display_name=excluded.display_name,bio=excluded.bio,registered_at_ms=excluded.registered_at_ms,
+		profile_updated_at_ms=excluded.profile_updated_at_ms,avatar_ref=excluded.avatar_ref,avatar_media_type=excluded.avatar_media_type,
+		avatar_sha256=excluded.avatar_sha256,avatar_bytes=excluded.avatar_bytes,profile_observed_at_ms=excluded.profile_observed_at_ms`,
+		profile.UserID, profile.HomeServerID, profile.HomeRootPublicKey, profile.HomeDescriptorPayload, profile.HomeDescriptorSignature, profile.UserRootPublicKey, profile.Username, nullableText(profile.DisplayName), nullableText(profile.Bio),
+		profile.RegisteredAtMS, profile.ProfileUpdatedAtMS, nullableText(profile.AvatarRef), nullableText(profile.AvatarMediaType), nullableBytes(profile.AvatarSHA256), nullableBytes(profile.AvatarBytes), profile.ProfileObservedAtMS)
+	if err != nil {
+		return false, accountOperationError("store remote profile", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return rows == 1, nil
+}
+
+// LeaveFederated removes the active community membership and its cached profile atomically.
+func (s *Store) LeaveFederated(ctx context.Context, communityID, userID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE community_id=? AND user_id=?`, communityID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM remote_profiles WHERE user_id=?`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// GetRemoteProfile returns the community's currently verified profile snapshot.
+func (s *Store) GetRemoteProfile(ctx context.Context, userID string) (useraccount.RemoteProfile, error) {
+	var p useraccount.RemoteProfile
+	var displayName, bio, avatarRef, media sql.NullString
+	var digest, avatar []byte
+	err := s.db.QueryRowContext(ctx, `SELECT user_id,home_server_id,home_root_public_key,home_descriptor_payload,home_descriptor_signature,user_root_public_key,username,display_name,bio,registered_at_ms,profile_updated_at_ms,avatar_ref,avatar_media_type,avatar_sha256,avatar_bytes,profile_observed_at_ms FROM remote_profiles WHERE user_id=?`, userID).Scan(
+		&p.UserID, &p.HomeServerID, &p.HomeRootPublicKey, &p.HomeDescriptorPayload, &p.HomeDescriptorSignature, &p.UserRootPublicKey, &p.Username, &displayName, &bio, &p.RegisteredAtMS, &p.ProfileUpdatedAtMS, &avatarRef, &media, &digest, &avatar, &p.ProfileObservedAtMS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, useraccount.ErrNotFound
+	}
+	if err != nil {
+		return p, accountOperationError("read remote profile", err)
+	}
+	if displayName.Valid {
+		p.DisplayName = &displayName.String
+	}
+	if bio.Valid {
+		p.Bio = &bio.String
+	}
+	if avatarRef.Valid {
+		p.AvatarRef = &avatarRef.String
+	}
+	if media.Valid {
+		p.AvatarMediaType = &media.String
+	}
+	p.AvatarSHA256 = append([]byte(nil), digest...)
+	p.AvatarBytes = append([]byte(nil), avatar...)
+	return p, nil
+}
+
+// GetFederatedMembership returns the durable join timestamp and effective stored role.
+func (s *Store) GetFederatedMembership(ctx context.Context, communityID, userID string) (int64, community.Role, error) {
+	var joined int64
+	var role string
+	err := s.db.QueryRowContext(ctx, `SELECT joined_at_ms,role FROM memberships WHERE community_id=? AND user_id=?`, communityID, userID).Scan(&joined, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", community.ErrNotFound
+	}
+	if err != nil {
+		return 0, "", accountOperationError("read federated membership", err)
+	}
+	return joined, community.Role(role), nil
+}
+
+func nullableBytes(value []byte) any {
+	if value == nil {
+		return nil
+	}
+	return value
+}
+
 // UpdateProfile updates all user-editable profile fields in one SQL statement.
 func (s *Store) UpdateProfile(ctx context.Context, userID string, patch useraccount.ProfilePatch, updatedAt int64) error {
 	if patch.Username == nil && !patch.DisplayName.Present && !patch.Bio.Present {
@@ -969,7 +1124,7 @@ func validateSchema(ctx context.Context, db *sql.DB) error {
 	if count != currentSchema {
 		return fmt.Errorf("unsupported database schema version %d", count)
 	}
-	for _, table := range []string{"communities", "channels", "memberships", "user_avatars", "messages"} {
+	for _, table := range []string{"communities", "channels", "memberships", "user_avatars", "messages", "remote_profiles"} {
 		var exists int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = ?`, table).Scan(&exists); err != nil {
 			return fmt.Errorf("validate %s table: %w", table, err)

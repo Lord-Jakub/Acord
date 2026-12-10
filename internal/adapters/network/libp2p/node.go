@@ -190,6 +190,19 @@ func (n *Node) AuthenticatedPeers() []string {
 	return out
 }
 
+// PeerIDForServer returns a live transport peer ID only when that connection
+// has completed handshake v1 and its Acord server identity matches serverID.
+func (n *Node) PeerIDForServer(serverID string) (string, bool) {
+	n.authMu.RLock()
+	defer n.authMu.RUnlock()
+	for _, conn := range n.host.Network().Conns() {
+		if !conn.IsClosed() && n.authenticated[conn.ID()] == serverID {
+			return conn.RemotePeer().String(), true
+		}
+	}
+	return "", false
+}
+
 // RemoveHandshake stops accepting new handshake streams.
 func (n *Node) RemoveHandshake() { n.host.RemoveStreamHandler(protocol.ID(peerproto.ProtocolID)) }
 

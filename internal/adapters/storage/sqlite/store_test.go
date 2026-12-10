@@ -3,16 +3,21 @@ package sqlite
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Lord-Jakub/Acord/internal/community"
+	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/messaging"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
+	"github.com/Lord-Jakub/Acord/internal/useridentity"
 )
 
 func TestOpenMigratesPersistsAndUsesWAL(t *testing.T) {
@@ -82,6 +87,129 @@ func TestOpenMigratesPersistsAndUsesWAL(t *testing.T) {
 	}
 	if loaded.Status != useraccount.Active {
 		t.Fatalf("default status = %q", loaded.Status)
+	}
+}
+
+func TestMigrationThreePreservesVersionTwoMembersAndMessages(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "private", "accounts.sqlite")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", sqliteDSN(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for version := 1; version <= 2; version++ {
+		sqlBytes, err := migrationFiles.ReadFile(fmt.Sprintf("migrations/%03d_users.sql", version))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(string(sqlBytes)); err != nil {
+			t.Fatalf("apply old migration %d: %v", version, err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations VALUES (?,1)`, version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = db.Exec(`INSERT INTO users(user_id,root_public_key,username,registered_at,profile_updated_at) VALUES ('acord:usr1:old',zeroblob(32),'olduser',1,1);
+		INSERT INTO communities(singleton,community_id,display_name,created_at_ms) VALUES (1,'community-old','Old',1);
+		INSERT INTO channels(channel_id,community_id,name,kind,created_at_ms,last_sequence) VALUES ('channel-old','community-old','general','text',1,1);
+		INSERT INTO memberships(community_id,user_id,role,joined_at_ms) VALUES ('community-old','acord:usr1:old','member',1);
+		INSERT INTO messages(message_id,channel_id,sequence,author_user_id,body,created_at_ms,revision,idempotency_key) VALUES ('message-old','channel-old',1,'acord:usr1:old','kept',1,1,'key-old')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var count int
+	if err := store.db.QueryRow(`SELECT count(*) FROM memberships WHERE user_id='acord:usr1:old'`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("membership migration count=%d err=%v", count, err)
+	}
+	message, err := store.GetMessage(ctx, "message-old")
+	if err != nil || message.Body == nil || *message.Body != "kept" {
+		t.Fatalf("message migration=%+v err=%v", message, err)
+	}
+}
+
+func TestFederatedJoinPersistsVerifiedProjectionAndLeaveRemovesIt(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "private", "accounts.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.EnsureCommunity(ctx, "Federated"); err != nil {
+		t.Fatal(err)
+	}
+	homeSeed, userSeed := bytes.Repeat([]byte{41}, 32), bytes.Repeat([]byte{42}, 32)
+	homeKey, userKey := ed25519.NewKeyFromSeed(homeSeed), ed25519.NewKeyFromSeed(userSeed)
+	homeID, _ := identity.ServerID(homeKey[32:])
+	userID, _ := useridentity.UserID(userKey[32:])
+	avatar := []byte{1, 2, 3}
+	digest := sha256.Sum256(avatar)
+	media, ref, name := "image/png", "avatar-ref", "remoteguy"
+	profile := useraccount.RemoteProfile{UserID: userID, HomeServerID: homeID, Username: name, HomeRootPublicKey: homeKey[32:], UserRootPublicKey: userKey[32:],
+		HomeDescriptorPayload: []byte{1}, HomeDescriptorSignature: bytes.Repeat([]byte{1}, 64), RegisteredAtMS: 1000, ProfileUpdatedAtMS: 2000, ProfileObservedAtMS: 3000, AvatarRef: &ref, AvatarMediaType: &media, AvatarSHA256: digest[:], AvatarBytes: avatar}
+	created, err := store.JoinFederated(ctx, profile, 4000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created {
+		t.Fatal("first remote join not marked created")
+	}
+	loaded, err := store.GetRemoteProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.HomeServerID != homeID || loaded.Username != name || !bytes.Equal(loaded.AvatarBytes, avatar) {
+		t.Fatalf("stored profile mismatch: %+v", loaded)
+	}
+	view, err := store.GetCommunity(ctx, userID)
+	if err != nil || view.MemberRole == nil || *view.MemberRole != community.RoleMember {
+		t.Fatalf("federated membership view=%+v err=%v", view, err)
+	}
+	profile.Username = "newname"
+	created, err = store.JoinFederated(ctx, profile, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created {
+		t.Fatal("duplicate remote join reported a new membership")
+	}
+	view, err = store.GetCommunity(ctx, userID)
+	if err != nil || view.MemberRole == nil || *view.MemberRole != community.RoleMember {
+		t.Fatalf("duplicate join changed membership: %+v %v", view, err)
+	}
+	channels, err := store.ListChannels(ctx, view.ID)
+	if err != nil || len(channels) == 0 {
+		t.Fatalf("default channel not available: %v", err)
+	}
+	message, created, err := store.CreateMessage(ctx, channels[0].ID, userID, "remote-idempotency", "hello from home", 100)
+	if err != nil || !created || message.AuthorUserID != userID {
+		t.Fatalf("remote authored message=%+v created=%v err=%v", message, created, err)
+	}
+	communityID := view.ID
+	if err := store.LeaveFederated(ctx, communityID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetRemoteProfile(ctx, userID); !errors.Is(err, useraccount.ErrNotFound) {
+		t.Fatalf("remote snapshot survived leave: %v", err)
+	}
+	if _, err := store.GetCommunity(ctx, userID); !errors.Is(err, community.ErrNotFound) {
+		t.Fatalf("membership survived leave: %v", err)
 	}
 }
 

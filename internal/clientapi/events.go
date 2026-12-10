@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -98,15 +99,35 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4401, "invalid ticket"), time.Now().Add(time.Second))
 		return
 	}
-	userID, ok := a.sessions.consumeTicket(auth.Ticket)
-	if !ok || userID == "" {
+	issued, ok := a.sessions.consumeScopedTicket(auth.Ticket)
+	federatedPath := strings.HasPrefix(r.URL.Path, "/api/v2/")
+	if !ok || issued.userID == "" || federatedPath != issued.federated || federatedPath && issued.communityID != r.PathValue("community_id") {
 		_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4401, "invalid ticket"), time.Now().Add(time.Second))
 		return
 	}
-	if err := connection.WriteJSON(map[string]any{"type": "ready", "api_version": 1}); err != nil {
+	allowedChannels := map[string]bool{}
+	if federatedPath {
+		membership, err := a.opts.Communities.Get(r.Context(), issued.userID)
+		if err != nil || membership.ID != issued.communityID {
+			_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4403, "membership removed"), time.Now().Add(time.Second))
+			return
+		}
+		channels, err := a.opts.Communities.Channels(r.Context(), issued.userID)
+		if err != nil {
+			return
+		}
+		for _, channel := range channels {
+			allowedChannels[channel.ID] = true
+		}
+	}
+	apiVersion := 1
+	if federatedPath {
+		apiVersion = 2
+	}
+	if err := connection.WriteJSON(map[string]any{"type": "ready", "api_version": apiVersion}); err != nil {
 		return
 	}
-	_ = userID // all v1 channels are public to their local community members.
+	_ = issued.userID // The v1 community has one public channel; v2 filters to the scoped community's channels.
 	id, queue := a.hub.subscribe()
 	defer a.hub.unsubscribe(id)
 	_ = connection.SetReadDeadline(time.Now().Add(90 * time.Second))
@@ -128,6 +149,17 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(1013, "client is too slow"), time.Now().Add(time.Second))
 				return
+			}
+			if federatedPath {
+				var event liveEvent
+				if json.Unmarshal(encoded, &event) != nil || !allowedChannels[event.ChannelID] {
+					continue
+				}
+				membership, err := a.opts.Communities.Get(r.Context(), issued.userID)
+				if err != nil || membership.ID != issued.communityID {
+					_ = connection.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4403, "membership removed"), time.Now().Add(time.Second))
+					return
+				}
 			}
 			if err := connection.WriteMessage(websocket.TextMessage, encoded); err != nil {
 				return

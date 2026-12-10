@@ -2,6 +2,7 @@
 package federation
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
@@ -44,6 +45,14 @@ type Stream interface {
 	SetDeadline(time.Time) error
 }
 
+// RemoteError is a protocol-defined federation error returned by an authenticated peer.
+type RemoteError struct {
+	Code         uint64
+	RetryAfterMS *uint64
+}
+
+func (e RemoteError) Error() string { return fmt.Sprintf("remote federation error %d", e.Code) }
+
 // State stores verified signed descriptors and their rollback floors.
 type State interface {
 	CommitDescriptor(payload, signature []byte, cachedAt uint64) (bool, error)
@@ -56,14 +65,23 @@ type Handler struct {
 	Descriptor          func() (serverdescriptor.Descriptor, bool)
 	ActivePeers         func() []string
 	PeerExchangeEnabled bool
+	Profile             ProfileProvider
 	mu                  sync.Mutex
 	streams             map[string]int
 	peerLists           map[string][]time.Time
+	requests            map[string][]time.Time
 }
+
+// ProfileProvider returns a signed public profile response and a federation
+// error code. Unknown and disabled accounts both return code 4 (not_found).
+type ProfileProvider func(context.Context, string, []byte) (payload, signature, avatar []byte, errorCode uint64)
+
+// SetProfileProvider enables the authenticated user.profile.get operation.
+func (h *Handler) SetProfileProvider(provider ProfileProvider) { h.Profile = provider }
 
 // NewHandler creates the v1 responder. Local functions are called for each request so connection changes are reflected.
 func NewHandler(state State, descriptor func() (serverdescriptor.Descriptor, bool), activePeers func() []string, peerExchangeEnabled bool) *Handler {
-	return &Handler{State: state, Descriptor: descriptor, ActivePeers: activePeers, PeerExchangeEnabled: peerExchangeEnabled, streams: map[string]int{}, peerLists: map[string][]time.Time{}}
+	return &Handler{State: state, Descriptor: descriptor, ActivePeers: activePeers, PeerExchangeEnabled: peerExchangeEnabled, streams: map[string]int{}, peerLists: map[string][]time.Time{}, requests: map[string][]time.Time{}}
 }
 
 // Handle runs one bounded request/response and closes the stream on return.
@@ -93,6 +111,9 @@ func (h *Handler) Handle(stream Stream, authenticatedServerID string) error {
 		return writeError(stream, requestID, 7, nil)
 	}
 	defer h.release(authenticatedServerID)
+	if allowed, retry := h.allowRequest(authenticatedServerID, time.Now()); !allowed {
+		return writeError(stream, requestID, 5, &retry)
+	}
 	var response any
 	switch operation {
 	case "descriptor.get":
@@ -122,6 +143,33 @@ func (h *Handler) Handle(stream Stream, authenticatedServerID string) error {
 		if err != nil {
 			return writeError(stream, requestID, 8, nil)
 		}
+	case "user.profile.get":
+		args, ok := values[3].([]any)
+		if !ok || len(args) != 2 {
+			return writeError(stream, requestID, 1, nil)
+		}
+		userID, ok1 := args[0].(string)
+		nonce, ok2 := args[1].([]byte)
+		if !ok1 || !ok2 || len(nonce) != 32 || h.Profile == nil {
+			return writeError(stream, requestID, 1, nil)
+		}
+		profileCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		payload, signature, avatar, errorCode := h.Profile(profileCtx, userID, nonce)
+		cancel()
+		if errorCode != 0 {
+			if errorCode != 4 && errorCode != 6 && errorCode != 8 {
+				errorCode = 8
+			}
+			return writeError(stream, requestID, errorCode, nil)
+		}
+		if len(payload) == 0 || len(payload) > 16<<10 || len(signature) != 64 || len(avatar) > 1<<20 {
+			return writeError(stream, requestID, 8, nil)
+		}
+		var avatarValue any
+		if avatar != nil {
+			avatarValue = avatar
+		}
+		response = []any{payload, signature, avatarValue}
 	default:
 		return writeError(stream, requestID, 3, nil)
 	}
@@ -133,6 +181,38 @@ func (h *Handler) Handle(stream Stream, authenticatedServerID string) error {
 		return writeError(stream, requestID, 7, nil)
 	}
 	return WriteFrame(stream, encoded)
+}
+
+func (h *Handler) allowRequest(peerID string, now time.Time) (bool, uint64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cutoff := now.Add(-time.Minute)
+	for key, requests := range h.requests {
+		kept := requests[:0]
+		for _, at := range requests {
+			if at.After(cutoff) {
+				kept = append(kept, at)
+			}
+		}
+		if len(kept) == 0 {
+			delete(h.requests, key)
+		} else {
+			h.requests[key] = kept
+		}
+	}
+	if _, exists := h.requests[peerID]; !exists && len(h.requests) >= 4096 {
+		return false, 60000
+	}
+	kept := h.requests[peerID]
+	if len(kept) >= 60 {
+		retry := kept[0].Add(time.Minute).Sub(now).Milliseconds()
+		if retry < 1 {
+			retry = 1
+		}
+		return false, uint64(retry)
+	}
+	h.requests[peerID] = append(kept, now)
+	return true, 0
 }
 
 func (h *Handler) peerListPayload(requester string, limit int) ([]any, error) {
@@ -289,7 +369,12 @@ func Request(stream Stream, operation string, payload any) (any, error) {
 				return nil, errors.New("invalid federation retry delay")
 			}
 		}
-		return nil, fmt.Errorf("remote federation error %d", code)
+		var retry *uint64
+		if values[3] != nil {
+			value := values[3].(uint64)
+			retry = &value
+		}
+		return nil, RemoteError{Code: code, RetryAfterMS: retry}
 	default:
 		return nil, errors.New("unexpected federation message type")
 	}

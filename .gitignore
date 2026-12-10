@@ -7,6 +7,12 @@
 *.test
 *.out
 
+# Local test artifacts
+/debug_screenshots/
+/docs/wiki/tiddlywiki.info
+/docs/wiki/tiddlers/$__StoryList.tid
+/docs/wiki/tiddlers/test.tid
+
 # Go workspace and vendored dependencies
 /go.work
 /go.work.sum

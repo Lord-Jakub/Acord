@@ -18,6 +18,7 @@ All JSON uses UTF-8 RFC 8259 with closed request/response field sets, duplicate-
 | Method and path | Auth | Contract |
 |---|---|---|
 | `GET /api/v2/communities/{community_id}` | No | Public community descriptor `{community_id,community_server_id,display_name,channels_public,federated_membership}`; `channels_public` is boolean and `federated_membership` is `open` or `closed` from config v4. |
+| `GET /api/v2/community` | No | Returns the singleton community descriptor so a client entering a server can discover its community ID before confirming a join. |
 | `GET /api/v2/communities/{community_id}/channels` | Yes | Active text channels ordered by creation time then ID; caller must be an active member. |
 | `GET /api/v2/communities/{community_id}/members/{user_id}` | Yes | Current community-local profile projection for an active member, or 404. Caller must be a community member. |
 | `POST /api/v2/communities/{community_id}/members/{user_id}/profile-refresh` | Yes | Body `{}`. Use an active authenticated federation connection to the home server if available; otherwise use the previously verified, unexpired home-server descriptor and endpoint. Fetch current public profile using federation v1 and return the refreshed projection or `home_server_unavailable`. If neither route is available, return `home_server_unavailable` and leave the snapshot unchanged. Caller must be a community member. The client MUST call this when the profile view opens, after rendering the cached snapshot. |
@@ -27,6 +28,7 @@ All JSON uses UTF-8 RFC 8259 with closed request/response field sets, duplicate-
 | `PATCH /api/v2/communities/{community_id}/messages/{message_id}` | Yes | Edit semantics from community/messaging v1. |
 | `DELETE /api/v2/communities/{community_id}/messages/{message_id}` | Yes | Delete/tombstone semantics from community/messaging v1. |
 | `POST /api/v2/communities/{community_id}/session/ws-tickets` | Yes | Single-use 32-byte random ticket with 30-second validity. |
+| `DELETE /api/v2/communities/{community_id}/session` | Yes | Revokes only the caller's scoped session; it does not leave the community. |
 | `GET /api/v2/communities/{community_id}/events` (WebSocket) | Ticket | Live community message events with the event envelope and reconnect/history behavior from community/messaging v1. |
 
 The `profile` projection has exactly:

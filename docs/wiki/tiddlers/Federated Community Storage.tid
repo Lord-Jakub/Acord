@@ -1,0 +1,5 @@
+title: Federated Community Storage
+tags: Acord Architecture Storage Federation
+type: text/vnd.tiddlywiki
+
+Milestone 4 SQLite migration 3 removes the local `users` foreign-key assumption from membership and message author IDs while preserving M3 data. `remote_profiles` stores the community's verified public profile/avatar projection. `Store.JoinFederated` atomically upserts that projection and creates membership without resetting an existing role or join time; `LeaveFederated` removes membership and projection together. Canonical details: `docs/architecture/federated-community-storage.md`; API and authority contract: [[Cross-Server Membership v1]] and [[Federated Community Client API v1]]. Tests: `GOCACHE=/tmp/acord-go-cache go test ./internal/adapters/storage/sqlite`. Status: implemented; see [[Milestone 4 Plan]] for remaining interactive UI validation.

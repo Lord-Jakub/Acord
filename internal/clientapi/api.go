@@ -54,6 +54,7 @@ type Accounts interface {
 }
 
 type Communities interface {
+	Public(context.Context) (community.Community, error)
 	Get(context.Context, string) (community.Community, error)
 	Channels(context.Context, string) ([]community.Channel, error)
 	CreateChannel(context.Context, string, string) (community.Channel, error)
@@ -69,22 +70,30 @@ type Messages interface {
 }
 
 type Options struct {
-	Accounts         Accounts
-	Communities      Communities
-	Messages         Messages
-	ServerID         string
-	ServerRootPublic []byte
-	RegistrationMode string
-	MessageMaxBytes  int
-	AllowedOrigins   []string
+	Accounts               Accounts
+	Communities            Communities
+	Messages               Messages
+	ServerID               string
+	ServerRootPublic       []byte
+	RegistrationMode       string
+	MessageMaxBytes        int
+	AllowedOrigins         []string
+	FederatedMembership    string
+	RemoteMembers          RemoteMembers
+	FetchHomeProfile       HomeProfileFetcher
+	CurrentDescriptor      func() ([]byte, []byte)
+	CommitHomeDescriptor   func([]byte, []byte, uint64) error
+	SignCommunityChallenge func([]byte) []byte
 }
 
 type API struct {
-	opts     Options
-	sessions *sessionStore
-	limiter  *limiter
-	request  func() string
-	hub      *eventHub
+	opts           Options
+	sessions       *sessionStore
+	limiter        *limiter
+	request        func() string
+	hub            *eventHub
+	joinMu         sync.Mutex
+	joinChallenges map[string]pendingJoin
 }
 
 func New(options Options) (*API, error) {
@@ -97,7 +106,15 @@ func New(options Options) (*API, error) {
 	if options.RegistrationMode != "open" && options.RegistrationMode != "closed" {
 		return nil, errors.New("registration mode must be open or closed")
 	}
-	return &API{opts: options, sessions: newSessionStore(), limiter: newLimiter(), request: uuid, hub: newEventHub()}, nil
+	// The caller clears its temporary public-key buffer after construction.
+	options.ServerRootPublic = append([]byte(nil), options.ServerRootPublic...)
+	if options.FederatedMembership == "" {
+		options.FederatedMembership = "open"
+	}
+	if options.FederatedMembership != "open" && options.FederatedMembership != "closed" {
+		return nil, errors.New("federated membership must be open or closed")
+	}
+	return &API{opts: options, sessions: newSessionStore(), limiter: newLimiter(), request: uuid, hub: newEventHub(), joinChallenges: map[string]pendingJoin{}}, nil
 }
 
 func (a *API) Handler() http.Handler {
@@ -125,6 +142,24 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/messages/{message_id}", a.requireAuth(a.deleteMessage))
 	mux.HandleFunc("POST /api/v1/session/ws-tickets", a.requireAuth(a.newWSTicket))
 	mux.HandleFunc("GET /api/v1/events", a.events)
+	mux.HandleFunc("GET /api/v2/server/descriptor", a.getFederationDescriptor)
+	mux.HandleFunc("GET /api/v2/community", a.getFederatedCommunityRoot)
+	mux.HandleFunc("GET /api/v2/communities/{community_id}", a.getFederatedCommunity)
+	mux.HandleFunc("POST /api/v2/communities/{community_id}/join-challenges", a.newJoinChallenge)
+	mux.HandleFunc("POST /api/v2/communities/{community_id}/memberships", a.completeJoin)
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/membership", a.requireCommunityAuth(a.getFederatedMembership))
+	mux.HandleFunc("DELETE /api/v2/communities/{community_id}/membership", a.requireCommunitySession(a.leaveFederatedMembership))
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/members/{user_id}", a.requireCommunityAuth(a.getFederatedMember))
+	mux.HandleFunc("POST /api/v2/communities/{community_id}/members/{user_id}/profile-refresh", a.requireCommunityAuth(a.refreshFederatedMember))
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/members/{user_id}/avatar", a.requireCommunityAuth(a.getFederatedAvatar))
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/channels", a.requireCommunityAuth(a.getChannels))
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/channels/{channel_id}/messages", a.requireCommunityAuth(a.listMessages))
+	mux.HandleFunc("POST /api/v2/communities/{community_id}/channels/{channel_id}/messages", a.requireCommunityAuth(a.createMessage))
+	mux.HandleFunc("POST /api/v2/communities/{community_id}/session/ws-tickets", a.requireCommunityAuth(a.newCommunityWSTicket))
+	mux.HandleFunc("DELETE /api/v2/communities/{community_id}/session", a.requireCommunitySession(a.logoutCommunity))
+	mux.HandleFunc("GET /api/v2/communities/{community_id}/events", a.events)
+	mux.HandleFunc("PATCH /api/v2/communities/{community_id}/messages/{message_id}", a.requireCommunityAuth(a.editMessage))
+	mux.HandleFunc("DELETE /api/v2/communities/{community_id}/messages/{message_id}", a.requireCommunityAuth(a.deleteMessage))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := a.request()
 		w.Header().Set("X-Request-ID", requestID)
@@ -147,10 +182,12 @@ type requestIDKey struct{}
 type principalKey struct{}
 type sessionKey struct{}
 type session struct {
-	userID   string
-	created  time.Time
-	expires  time.Time
-	lastSeen time.Time
+	userID      string
+	communityID string
+	federated   bool
+	created     time.Time
+	expires     time.Time
+	lastSeen    time.Time
 }
 
 func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -163,11 +200,54 @@ func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		token := strings.TrimPrefix(value, "Bearer ")
 		sessionValue, err := a.sessions.get(token)
-		if err != nil {
+		if err != nil || sessionValue.federated {
 			a.writeError(w, requestID, 401, "session_expired", "Session expired; sign in again", nil)
 			return
 		}
 		ctx := context.WithValue(r.Context(), principalKey{}, useraccount.Principal{UserID: sessionValue.userID, HomeServerID: a.opts.ServerID})
+		ctx = context.WithValue(ctx, sessionKey{}, sessionValue)
+		next(w, r.WithContext(ctx))
+	}
+}
+
+func (a *API) requireCommunityAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		requestID := requestIDFrom(r)
+		value := strings.TrimSpace(r.Header.Get("Authorization"))
+		if !strings.HasPrefix(value, "Bearer ") {
+			a.writeError(w, requestID, 401, "authentication_failed", "Authentication required", nil)
+			return
+		}
+		sessionValue, err := a.sessions.get(strings.TrimPrefix(value, "Bearer "))
+		if err != nil || !sessionValue.federated || sessionValue.communityID != r.PathValue("community_id") {
+			a.writeError(w, requestID, 401, "authentication_failed", "Community session is invalid for this community", nil)
+			return
+		}
+		membership, memberErr := a.opts.Communities.Get(r.Context(), sessionValue.userID)
+		if memberErr != nil || membership.ID != sessionValue.communityID {
+			a.writeError(w, requestID, 403, "membership_removed", "Community membership is no longer active", nil)
+			return
+		}
+		ctx := context.WithValue(r.Context(), principalKey{}, useraccount.Principal{UserID: sessionValue.userID})
+		ctx = context.WithValue(ctx, sessionKey{}, sessionValue)
+		next(w, r.WithContext(ctx))
+	}
+}
+
+func (a *API) requireCommunitySession(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		requestID := requestIDFrom(r)
+		value := strings.TrimSpace(r.Header.Get("Authorization"))
+		if !strings.HasPrefix(value, "Bearer ") {
+			a.writeError(w, requestID, 401, "authentication_failed", "Authentication required", nil)
+			return
+		}
+		sessionValue, err := a.sessions.get(strings.TrimPrefix(value, "Bearer "))
+		if err != nil || !sessionValue.federated || sessionValue.communityID != r.PathValue("community_id") {
+			a.writeError(w, requestID, 401, "authentication_failed", "Community session is invalid for this community", nil)
+			return
+		}
+		ctx := context.WithValue(r.Context(), principalKey{}, useraccount.Principal{UserID: sessionValue.userID})
 		ctx = context.WithValue(ctx, sessionKey{}, sessionValue)
 		next(w, r.WithContext(ctx))
 	}
@@ -866,14 +946,19 @@ type sessionStore struct {
 	now      func() time.Time
 }
 type ticket struct {
-	userID  string
-	expires time.Time
+	userID      string
+	communityID string
+	federated   bool
+	expires     time.Time
 }
 
 func newSessionStore() *sessionStore {
 	return &sessionStore{sessions: map[[32]byte]session{}, tickets: map[[32]byte]ticket{}, random: rand.Reader, now: time.Now}
 }
 func (s *sessionStore) create(userID string) (string, time.Time, error) {
+	return s.createScoped(userID, "", false)
+}
+func (s *sessionStore) createScoped(userID, communityID string, federated bool) (string, time.Time, error) {
 	var token [32]byte
 	if _, err := io.ReadFull(s.random, token[:]); err != nil {
 		return "", time.Time{}, err
@@ -887,7 +972,7 @@ func (s *sessionStore) create(userID string) (string, time.Time, error) {
 	if len(s.sessions) >= 10000 {
 		return "", time.Time{}, errors.New("session capacity reached")
 	}
-	s.sessions[hash] = session{userID: userID, created: now, expires: expires, lastSeen: now}
+	s.sessions[hash] = session{userID: userID, communityID: communityID, federated: federated, created: now, expires: expires, lastSeen: now}
 	return b64(token[:]), expires, nil
 }
 func (s *sessionStore) get(token string) (session, error) {
@@ -919,6 +1004,9 @@ func (s *sessionStore) revoke(token string) {
 	s.mu.Unlock()
 }
 func (s *sessionStore) newTicket(userID string) (string, time.Time, error) {
+	return s.newScopedTicket(userID, "", false)
+}
+func (s *sessionStore) newScopedTicket(userID, communityID string, federated bool) (string, time.Time, error) {
 	var value [32]byte
 	if _, err := io.ReadFull(s.random, value[:]); err != nil {
 		return "", time.Time{}, err
@@ -932,13 +1020,17 @@ func (s *sessionStore) newTicket(userID string) (string, time.Time, error) {
 	if len(s.tickets) >= 10000 {
 		return "", time.Time{}, errors.New("ticket capacity reached")
 	}
-	s.tickets[hash] = ticket{userID: userID, expires: expires}
+	s.tickets[hash] = ticket{userID: userID, communityID: communityID, federated: federated, expires: expires}
 	return b64(value[:]), expires, nil
 }
 func (s *sessionStore) consumeTicket(value string) (string, bool) {
+	item, ok := s.consumeScopedTicket(value)
+	return item.userID, ok
+}
+func (s *sessionStore) consumeScopedTicket(value string) (ticket, bool) {
 	raw, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil || len(raw) != 32 {
-		return "", false
+		return ticket{}, false
 	}
 	hash := sha256.Sum256(raw)
 	now := s.now().UTC()
@@ -946,7 +1038,7 @@ func (s *sessionStore) consumeTicket(value string) (string, bool) {
 	defer s.mu.Unlock()
 	item, ok := s.tickets[hash]
 	delete(s.tickets, hash)
-	return item.userID, ok && now.Before(item.expires)
+	return item, ok && now.Before(item.expires)
 }
 func (s *sessionStore) pruneLocked(now time.Time) {
 	for key, v := range s.sessions {

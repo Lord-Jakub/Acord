@@ -62,6 +62,17 @@ type Avatar struct {
 	Bytes     []byte
 }
 
+// RemoteProfile is a verified, community-local projection of a home account.
+// Avatar bytes are normalized and are replaced only after attestation checks.
+type RemoteProfile struct {
+	UserID, HomeServerID, Username                          string
+	HomeRootPublicKey, UserRootPublicKey                    []byte
+	HomeDescriptorPayload, HomeDescriptorSignature          []byte
+	DisplayName, Bio, AvatarRef, AvatarMediaType            *string
+	AvatarSHA256, AvatarBytes                               []byte
+	RegisteredAtMS, ProfileUpdatedAtMS, ProfileObservedAtMS int64
+}
+
 // AvatarStore provides transactional avatar persistence alongside accounts.
 type AvatarStore interface {
 	// CreateWithAvatar atomically creates the account, membership, and avatar.

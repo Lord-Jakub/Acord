@@ -44,6 +44,7 @@ type Channel struct {
 // Store is the persistence boundary used by community use cases.
 type Store interface {
 	GetCommunity(context.Context, string) (Community, error)
+	GetPublicCommunity(context.Context) (Community, error)
 	ListChannels(context.Context, string) ([]Channel, error)
 	CreateChannel(context.Context, string, string, string, int64) (Channel, error)
 	SetMemberRole(context.Context, string, string, Role, int64) error
@@ -61,6 +62,11 @@ func NewService(store Store) (*Service, error) {
 
 func (s *Service) Get(ctx context.Context, userID string) (Community, error) {
 	return s.store.GetCommunity(ctx, userID)
+}
+
+// Public returns the singleton community descriptor without requiring membership.
+func (s *Service) Public(ctx context.Context) (Community, error) {
+	return s.store.GetPublicCommunity(ctx)
 }
 
 func (s *Service) Channels(ctx context.Context, userID string) ([]Channel, error) {

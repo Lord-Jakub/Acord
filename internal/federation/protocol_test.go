@@ -2,14 +2,18 @@ package federation
 
 import (
 	"bytes"
+	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
 	"net"
 	"testing"
 	"time"
 
+	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/peerstate"
 	"github.com/Lord-Jakub/Acord/internal/serverdescriptor"
+	"github.com/Lord-Jakub/Acord/internal/useridentity"
 )
 
 type testState struct{ entries []peerstate.CachedDescriptor }
@@ -17,6 +21,38 @@ type testState struct{ entries []peerstate.CachedDescriptor }
 func (s *testState) CommitDescriptor([]byte, []byte, uint64) (bool, error) { return true, nil }
 func (s *testState) CachedDescriptors() []peerstate.CachedDescriptor {
 	return append([]peerstate.CachedDescriptor(nil), s.entries...)
+}
+
+func TestAuthenticatedUserProfileGetReturnsNonceBoundAttestation(t *testing.T) {
+	homeSeed, userSeed := make([]byte, 32), make([]byte, 32)
+	homeSeed[0], userSeed[0] = 51, 52
+	homeKey, userKey := ed25519.NewKeyFromSeed(homeSeed), ed25519.NewKeyFromSeed(userSeed)
+	homeID, _ := identity.ServerID(homeKey[32:])
+	userID, _ := useridentity.UserID(userKey[32:])
+	local := descriptorForTest(t, 51, uint64(time.Now().Unix()))
+	h := NewHandler(&testState{}, func() (serverdescriptor.Descriptor, bool) { return local, true }, nil, false)
+	h.SetProfileProvider(func(_ context.Context, requested string, nonce []byte) ([]byte, []byte, []byte, uint64) {
+		if requested != userID {
+			return nil, nil, nil, 4
+		}
+		profile := HomeProfile{HomeServerID: homeID, UserID: userID, UserRootPublicKey: userKey[32:], Username: "alice",
+			RegisteredAtMS: 1, ProfileUpdatedAtMS: 1, Nonce: nonce, IssuedAt: uint64(time.Now().Unix()), ExpiresAt: uint64(time.Now().Unix()) + 120}
+		payload, sig, err := SignHomeProfile(profile, homeSeed)
+		if err != nil {
+			return nil, nil, nil, 8
+		}
+		return payload, sig, nil, 0
+	})
+	nonce := bytes.Repeat([]byte{9}, 32)
+	response := exchangeForTest(t, h, "authenticated-home", "user.profile.get", []any{userID, nonce})
+	items, ok := response.([]any)
+	if !ok || len(items) != 3 {
+		t.Fatalf("profile response = %#v", response)
+	}
+	profile, err := VerifyHomeProfile(items[0].([]byte), items[1].([]byte), nil, homeID, homeKey[32:], nonce, time.Now())
+	if err != nil || profile.UserID != userID {
+		t.Fatalf("profile verification = %+v, %v", profile, err)
+	}
 }
 
 func TestPeerListExchangeReturnsOnlyActiveAuthenticatedDescriptors(t *testing.T) {
@@ -60,6 +96,22 @@ func TestPeerListDisabledReturnsEmptyAndRateLimitIsSevenPerHour(t *testing.T) {
 	}
 	if allowed, _ := h.allowPeerList("peer", base.Add(61*time.Minute)); !allowed {
 		t.Fatal("did not expire rolling-hour request")
+	}
+}
+
+func TestFederationRequestRateLimitIsPerAuthenticatedPeer(t *testing.T) {
+	h := NewHandler(&testState{}, nil, nil, false)
+	now := time.Now()
+	for i := 0; i < 60; i++ {
+		if allowed, _ := h.allowRequest("peer-a", now.Add(time.Duration(i)*time.Millisecond)); !allowed {
+			t.Fatalf("request %d was limited", i+1)
+		}
+	}
+	if allowed, retry := h.allowRequest("peer-a", now.Add(61*time.Millisecond)); allowed || retry == 0 {
+		t.Fatal("allowed request above per-peer cap")
+	}
+	if allowed, _ := h.allowRequest("peer-b", now.Add(61*time.Millisecond)); !allowed {
+		t.Fatal("one peer's limit affected another peer")
 	}
 }
 

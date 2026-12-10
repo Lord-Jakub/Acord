@@ -1,6 +1,7 @@
 package useridentity
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -9,8 +10,39 @@ import (
 	"testing"
 	"time"
 
+	serveridentity "github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/tyler-smith/go-bip39"
 )
+
+func TestCommunityJoinChallengeProofBindsServerCommunityAndIdentity(t *testing.T) {
+	user, _, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer user.Destroy()
+	rootSeed := bytes.Repeat([]byte{77}, 32)
+	root := ed25519.NewKeyFromSeed(rootSeed)
+	communityServerID, _ := serveridentity.ServerID(root[32:])
+	homeSeed := bytes.Repeat([]byte{78}, 32)
+	homeRoot := ed25519.NewKeyFromSeed(homeSeed)
+	homeID, _ := serveridentity.ServerID(homeRoot[32:])
+	challenge := CommunityJoinChallenge{CommunityServerID: communityServerID, CommunityID: "community-test", UserID: user.UserID(), HomeServerID: homeID,
+		RootPublicKey: user.PublicKey(), CommunityServerRootPublicKey: root[32:], IssuedAt: uint64(time.Now().Unix()), ExpiresAt: uint64(time.Now().Unix()) + 120}
+	challenge.ChallengeID[0] = 1
+	challenge.Nonce[0] = 2
+	challenge.ServerSignature = ed25519.Sign(root, append([]byte(CommunityJoinChallengeDomain), CommunityJoinChallengePayload(challenge)...))
+	signature, err := user.SignCommunityJoin(challenge, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyCommunityJoin(user.PublicKey(), challenge, signature); err != nil {
+		t.Fatal(err)
+	}
+	challenge.CommunityID = "other-community"
+	if err := VerifyCommunityJoin(user.PublicKey(), challenge, signature); err == nil {
+		t.Fatal("proof verified for a different community")
+	}
+}
 
 func TestIdentityAndProofVectors(t *testing.T) {
 	data, err := os.ReadFile("../../docs/protocols/test-vectors/user-identity-v1.json")

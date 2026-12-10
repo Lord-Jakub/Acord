@@ -24,9 +24,11 @@ const (
 	// UserProofDomain separates signatures for user registration and login.
 	UserProofDomain = "Acord UserProof v1\x00"
 	// ServerChallengeDomain separates signatures on home-server challenges.
-	ServerChallengeDomain = "Acord Server UserChallenge v1\x00"
-	identityHKDFInfo      = "acord/user-identity/v1"
-	challengeLifetime     = 120 * time.Second
+	ServerChallengeDomain        = "Acord Server UserChallenge v1\x00"
+	CommunityJoinChallengeDomain = "Acord CommunityJoinChallenge v1\x00"
+	CommunityJoinDomain          = "Acord CommunityJoin v1\x00"
+	identityHKDFInfo             = "acord/user-identity/v1"
+	challengeLifetime            = 120 * time.Second
 )
 
 var canonicalCBOR cbor.EncMode
@@ -197,6 +199,68 @@ type UserChallenge struct {
 	ExpiresAt           uint64
 	ServerRootPublicKey []byte
 	ServerSignature     []byte
+}
+
+// CommunityJoinChallenge is the community-server challenge bound to one user,
+// home server and community. Its wire signature uses cross-server membership v1.
+type CommunityJoinChallenge struct {
+	CommunityServerID, CommunityID, UserID, HomeServerID string
+	RootPublicKey, CommunityServerRootPublicKey          []byte
+	ChallengeID                                          [16]byte
+	Nonce                                                [32]byte
+	IssuedAt, ExpiresAt                                  uint64
+	ServerSignature                                      []byte
+}
+
+// SignCommunityJoin verifies the community server's challenge and signs its
+// exact v1 proof payload using the active user root key.
+func (i *Identity) SignCommunityJoin(challenge CommunityJoinChallenge, now time.Time) ([]byte, error) {
+	if i == nil || len(i.privateKey) != ed25519.PrivateKeySize {
+		return nil, errors.New("identity is unavailable")
+	}
+	if challenge.UserID != i.userID || !equalBytes(challenge.RootPublicKey, i.publicKey) {
+		return nil, errors.New("join challenge is for another user")
+	}
+	serverID, err := serveridentity.ServerID(challenge.CommunityServerRootPublicKey)
+	if err != nil || serverID != challenge.CommunityServerID {
+		return nil, errors.New("join challenge server identity mismatch")
+	}
+	if err := serveridentity.ValidateServerID(challenge.HomeServerID); err != nil {
+		return nil, errors.New("join challenge home identity is invalid")
+	}
+	if len(challenge.ServerSignature) != ed25519.SignatureSize || !ed25519.Verify(challenge.CommunityServerRootPublicKey, append([]byte(CommunityJoinChallengeDomain), CommunityJoinChallengePayload(challenge)...), challenge.ServerSignature) {
+		return nil, errors.New("join challenge signature is invalid")
+	}
+	current := uint64(now.UTC().Unix())
+	if challenge.ExpiresAt <= challenge.IssuedAt || challenge.ExpiresAt-challenge.IssuedAt != 120 || current+300 < challenge.IssuedAt || current >= challenge.ExpiresAt || challenge.IssuedAt > current+300 {
+		return nil, errors.New("join challenge is expired or invalid")
+	}
+	payload := CommunityJoinProofPayload(challenge)
+	return ed25519.Sign(i.privateKey, append([]byte(CommunityJoinDomain), payload...)), nil
+}
+
+// CommunityJoinChallengePayload returns the exact deterministic-CBOR v1 bytes signed by the community server.
+func CommunityJoinChallengePayload(c CommunityJoinChallenge) []byte {
+	value, _ := canonicalCBOR.Marshal([]any{uint64(1), c.CommunityServerID, c.CommunityID, c.UserID, c.RootPublicKey, c.HomeServerID, c.ChallengeID[:], c.Nonce[:], c.IssuedAt, c.ExpiresAt})
+	return value
+}
+
+// CommunityJoinProofPayload returns the exact deterministic-CBOR v1 bytes signed by the user.
+func CommunityJoinProofPayload(c CommunityJoinChallenge) []byte {
+	value, _ := canonicalCBOR.Marshal([]any{uint64(1), c.CommunityServerID, c.CommunityID, c.UserID, c.HomeServerID, c.ChallengeID[:], c.Nonce[:], c.IssuedAt, c.ExpiresAt})
+	return value
+}
+
+// VerifyCommunityJoin verifies a user proof against the exact issued challenge.
+func VerifyCommunityJoin(publicKey []byte, challenge CommunityJoinChallenge, signature []byte) error {
+	userID, err := UserID(publicKey)
+	if err != nil || userID != challenge.UserID || !equalBytes(publicKey, challenge.RootPublicKey) {
+		return errors.New("join proof user identity mismatch")
+	}
+	if len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey, append([]byte(CommunityJoinDomain), CommunityJoinProofPayload(challenge)...), signature) {
+		return errors.New("join proof signature is invalid")
+	}
+	return nil
 }
 
 // SignServerChallenge signs the canonical server-challenge payload using the
