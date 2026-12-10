@@ -104,6 +104,10 @@ func TestRegisterLoginSendEditDeleteMessage(t *testing.T) {
 	if err := json.Unmarshal(registration.Body.Bytes(), &registeredProfile); err != nil || registeredProfile.AvatarRef == nil {
 		t.Fatalf("registration avatar profile: %s (%v)", registration.Body.String(), err)
 	}
+	publicUserAvatar := doRaw(t, handler, http.MethodGet, "/api/v1/users/"+user.UserID()+"/avatar", nil, "", "", "", "")
+	if publicUserAvatar.Code != http.StatusOK || !bytes.Equal(publicUserAvatar.Body.Bytes(), sourceAvatar) {
+		t.Fatalf("public local user avatar status=%d body length=%d", publicUserAvatar.Code, publicUserAvatar.Body.Len())
+	}
 
 	loginChallengeResponse := doJSON(t, handler, http.MethodPost, "/api/v1/auth/login-challenges", map[string]any{"root_public_key": b64(intent.RootPublicKey)}, "")
 	if loginChallengeResponse.Code != http.StatusOK {

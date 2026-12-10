@@ -53,6 +53,7 @@ func TestThreeIndependentServerProcessesExchangeAndPersistDescriptors(t *testing
 	waitForDescriptors(t, c.statePath, a.serverID, b.serverID)
 	waitForBinding(t, a.statePath, c.serverID)
 	verifyFederatedJourney(t, a, b)
+	verifyFederatedJourney(t, b, a)
 	d := newProcessNodeWithDeny(t, root, "d", []string{b.addr}, []string{a.serverID})
 	startProcessNode(t, d)
 	waitForDescriptors(t, d.statePath, a.serverID, b.serverID)
@@ -142,6 +143,7 @@ func verifyFederatedJourney(t *testing.T, home, communityNode *processNode) {
 		t.Fatal(err)
 	}
 	defer user.Destroy()
+	onlyStoredMessage := "only stored at the community host for " + user.UserID()
 	intent := useridentity.RegistrationIntent{RootPublicKey: user.PublicKey(), Username: "federated_tester"}
 	var registrationChallenge processChallengeJSON
 	responseJSON(t, homeURL, "POST", "/api/v1/auth/registration-challenges", map[string]any{"root_public_key": rawURL(user.PublicKey()), "username": intent.Username}, "", &registrationChallenge)
@@ -201,7 +203,7 @@ func verifyFederatedJourney(t *testing.T, home, communityNode *processNode) {
 	}
 	var sent map[string]any
 	messagePath := fmt.Sprintf("/api/v2/communities/%s/channels/%s/messages", communityInfo.CommunityID, channels[0].ID)
-	responseJSONWithHeader(t, communityURL, "POST", messagePath, map[string]any{"body": "only stored at the community host"}, joined.Session.Token, "Idempotency-Key", "d5318a6e-0e19-4e15-8d7f-7d501e820a7a", &sent)
+	responseJSONWithHeader(t, communityURL, "POST", messagePath, map[string]any{"body": onlyStoredMessage}, joined.Session.Token, "Idempotency-Key", "d5318a6e-0e19-4e15-8d7f-7d501e820a7a", &sent)
 	var history struct {
 		Items []struct {
 			Body *string `json:"body"`
@@ -210,7 +212,7 @@ func verifyFederatedJourney(t *testing.T, home, communityNode *processNode) {
 	responseJSON(t, communityURL, "GET", messagePath+"?limit=100", nil, joined.Session.Token, &history)
 	found := false
 	for _, m := range history.Items {
-		if m.Body != nil && *m.Body == "only stored at the community host" {
+		if m.Body != nil && *m.Body == onlyStoredMessage {
 			found = true
 		}
 	}
@@ -228,7 +230,7 @@ func verifyFederatedJourney(t *testing.T, home, communityNode *processNode) {
 	}
 	responseJSON(t, homeURL, "GET", fmt.Sprintf("/api/v1/channels/%s/messages?limit=100", homeChannels[0].ID), nil, homeSession.Token, &homeHistory)
 	for _, m := range homeHistory.Items {
-		if m.Body != nil && *m.Body == "only stored at the community host" {
+		if m.Body != nil && *m.Body == onlyStoredMessage {
 			t.Fatal("home server received the remote community message")
 		}
 	}
@@ -263,7 +265,7 @@ func verifyFederatedJourney(t *testing.T, home, communityNode *processNode) {
 	responseJSON(t, communityURL, "GET", messagePath+"?limit=100", nil, renewedSession.Session.Token, &afterRestart)
 	foundAfterRestart := false
 	for _, m := range afterRestart.Items {
-		if m.Body != nil && *m.Body == "only stored at the community host" {
+		if m.Body != nil && *m.Body == onlyStoredMessage {
 			foundAfterRestart = true
 		}
 	}

@@ -117,6 +117,10 @@ if ((${#config_paths[@]} == 0)); then
 	auto_configs=true
 fi
 if [[ "$auto_configs" == true ]]; then
+	if ! command -v python3 >/dev/null 2>&1; then
+		printf 'python3 is required to maintain local server configs.\n' >&2
+		exit 2
+	fi
 	for ((index = 0; index < server_count; index++)); do
 		if ((index == 0)); then
 			name=server
@@ -204,6 +208,44 @@ except BaseException:
     raise
 PY
 		fi
+		# Local instances need loopback/private routes so they can fetch a
+		# joining user's signed home profile from another local test server.
+		python3 - "${config_paths[-1]}" <<'PY'
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as source:
+    config = json.load(source)
+if config.get("config_version") != 4:
+    raise SystemExit(f"local launcher requires config v4: {path}")
+network = config.setdefault("network", {})
+changed = network.get("allow_private_peer_routes") is not True
+network["allow_private_peer_routes"] = True
+if changed:
+    print(f"Enabling private peer routes for local federation: {path}")
+    backup = path + ".pre-local-routes.bak"
+    if not os.path.exists(backup):
+        shutil.copy2(path, backup)
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    fd, temp_path = tempfile.mkstemp(prefix=".server-config-", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as target:
+            json.dump(config, target, indent=2)
+            target.write("\n")
+        os.chmod(temp_path, mode)
+        os.replace(temp_path, path)
+    except BaseException:
+        try:
+            os.unlink(temp_path)
+        except FileNotFoundError:
+            pass
+        raise
+PY
 	done
 fi
 
@@ -211,7 +253,6 @@ if ! command -v go >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
 	printf 'Go and npm are required.\n' >&2
 	exit 2
 fi
-
 mkdir -p "$binary_dir"
 if [[ ! -d "$frontend_dir/node_modules" ]]; then
 	npm --prefix "$frontend_dir" ci
