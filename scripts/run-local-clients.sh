@@ -12,24 +12,31 @@ default_config="$data_dir/server.json"
 config_paths=()
 server_args=()
 client_count=1
-generated_config=false
+server_count=1
+auto_configs=false
+api_ports=()
 
 usage() {
 	cat >&2 <<EOF
 Usage:
   scripts/run-local-clients.sh [CONFIG] [SERVER OPTIONS...]
+  scripts/run-local-clients.sh --servers COUNT [--clients COUNT] [-- SERVER OPTIONS...]
   scripts/run-local-clients.sh --server CONFIG [--server CONFIG...] [--clients COUNT] [-- SERVER OPTIONS...]
 
 With no arguments, creates or reuses one local server under:
   $default_config
-Each --server config starts one independent server process. Use configs with
-unique API, health and peer listen addresses, storage paths, and keystores.
+--servers COUNT creates or reuses server config files named server.json,
+server1.json, server2.json, and so on under $data_dir. Each server gets its
+own database, peer state, keystore, API port, and health port. Existing v4
+configs are reused; a v3 config is backed up as CONFIG.v3.bak before its
+local-test settings are upgraded to v4. Each --server config starts one process using an existing
+config; those configs must have unique ports, storage paths, and keystores.
 --clients COUNT opens that many independent desktop clients, each with a
 separate local config/vault directory. The positional CONFIG form remains
 available for one server. Options after -- are passed to every server process.
 
 Example:
-  scripts/run-local-clients.sh --server ./server-a.json --server ./server-b.json --clients 2
+  scripts/run-local-clients.sh --servers 3 --clients 4
 EOF
 }
 
@@ -56,8 +63,17 @@ while (($# > 0)); do
 		config_paths+=("$(absolute_config_path "$2")")
 		shift 2
 		;;
+	--servers)
+		if (($# < 2)) || [[ ! "$2" =~ ^[0-9]+$ || ${#2} -gt 2 ]] || ((10#$2 < 1 || 10#$2 > 16)); then
+			printf '%s\n' '--servers requires a number from 1 to 16.' >&2
+			exit 2
+		fi
+		server_count=$((10#$2))
+		auto_configs=true
+		shift 2
+		;;
 	--clients)
-		if (($# < 2)) || [[ ! "$2" =~ ^[0-9]+$ ]] || ((10#$2 < 1 || 10#$2 > 16)); then
+		if (($# < 2)) || [[ ! "$2" =~ ^[0-9]+$ || ${#2} -gt 2 ]] || ((10#$2 < 1 || 10#$2 > 16)); then
 			printf '%s\n' '--clients requires a number from 1 to 16.' >&2
 			exit 2
 		fi
@@ -93,9 +109,102 @@ while (($# > 0)); do
 	esac
 done
 
+if [[ "$auto_configs" == true ]] && ((${#config_paths[@]} > 0)); then
+	printf '%s\n' 'Use either --servers COUNT or one or more --server CONFIG options, not both.' >&2
+	exit 2
+fi
 if ((${#config_paths[@]} == 0)); then
-	config_paths=("$default_config")
-	generated_config=true
+	auto_configs=true
+fi
+if [[ "$auto_configs" == true ]]; then
+	for ((index = 0; index < server_count; index++)); do
+		if ((index == 0)); then
+			name=server
+			server_root="$data_dir"
+		else
+			name="server$index"
+			server_root="$data_dir/$name"
+		fi
+		config_paths+=("$data_dir/$name.json")
+		api_ports+=($((8082 + index * 2)))
+		mkdir -p "$server_root/private"
+		chmod 700 "$server_root" "$server_root/private"
+		if [[ ! -e "${config_paths[-1]}" ]]; then
+			if ((index == 0)); then
+				key_path='./server.key'
+				database_path='./private/accounts.sqlite'
+				peer_state_path='./server.peers.json'
+			else
+				key_path="./$name/server.key"
+				database_path="./$name/private/accounts.sqlite"
+				peer_state_path="./$name/server.peers.json"
+			fi
+			display_name='Acord Local'
+			if ((index > 0)); then display_name="Acord Local $index"; fi
+			cat >"${config_paths[-1]}" <<EOF
+{
+  "config_version": 4,
+  "identity": {"keystore_path": "$key_path"},
+  "storage": {"database_path": "$database_path"},
+  "registration": {"mode": "open"},
+  "client_api": {"listen_address": "127.0.0.1:$((8082 + index * 2))"},
+  "community": {"display_name": "$display_name", "federated_membership": "open"},
+  "messages": {"max_body_bytes": 1048576},
+  "web": {"allowed_origins": ["*"]},
+  "network": {"listen_multiaddrs": ["/ip4/127.0.0.1/tcp/0"], "bootstrap_peers": [], "peer_state_path": "$peer_state_path", "peer_exchange_enabled": true, "auto_connect_discovered_peers": true, "allow_private_peer_routes": true, "peer_policy": {"allowlist_server_ids": [], "denylist_server_ids": [], "pinned_peers": []}},
+  "health": {"listen_address": "127.0.0.1:$((8081 + index * 2))"},
+  "logging": {"level": "info"},
+  "shutdown_timeout_seconds": 10
+}
+EOF
+			chmod 600 "${config_paths[-1]}"
+		elif grep -Eq '"config_version"[[:space:]]*:[[:space:]]*3([,}]|$)' "${config_paths[-1]}"; then
+			if ! command -v python3 >/dev/null 2>&1; then
+				printf 'python3 is required to upgrade %s from config v3 to v4.\n' "${config_paths[-1]}" >&2
+				exit 2
+			fi
+			printf 'Upgrading local test config to v4: %s\n' "${config_paths[-1]}"
+			python3 - "${config_paths[-1]}" <<'PY'
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as source:
+    config = json.load(source)
+if config.get("config_version") != 3:
+    raise SystemExit("expected config version 3")
+config["config_version"] = 4
+config.setdefault("community", {}).setdefault("federated_membership", "open")
+network = config.setdefault("network", {})
+network.setdefault("peer_exchange_enabled", True)
+network.setdefault("auto_connect_discovered_peers", True)
+# This launcher creates a local-only development environment where servers
+# connect through loopback/private addresses.
+network.setdefault("allow_private_peer_routes", True)
+backup = path + ".v3.bak"
+if not os.path.exists(backup):
+    shutil.copy2(path, backup)
+mode = stat.S_IMODE(os.stat(path).st_mode)
+fd, temp_path = tempfile.mkstemp(prefix=".server-config-", dir=os.path.dirname(path))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as target:
+        json.dump(config, target, indent=2)
+        target.write("\n")
+    os.chmod(temp_path, mode)
+    os.replace(temp_path, path)
+except BaseException:
+    try:
+        os.unlink(temp_path)
+    except FileNotFoundError:
+        pass
+    raise
+PY
+		fi
+	done
 fi
 
 if ! command -v go >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
@@ -115,32 +224,18 @@ npm --prefix "$frontend_dir" run build
 	GOCACHE="$go_cache_dir" go build -tags production -o "$client_binary" ./client/desktop
 )
 
-if [[ "$generated_config" == true ]]; then
-	mkdir -p "$data_dir/private"
-	chmod 700 "$data_dir" "$data_dir/private"
-	if [[ ! -e "$config_path" ]]; then
-		cat >"${config_paths[0]}" <<'EOF'
-{
-  "config_version": 4,
-  "identity": {"keystore_path": "./server.key"},
-  "storage": {"database_path": "./private/accounts.sqlite"},
-  "registration": {"mode": "open"},
-  "client_api": {"listen_address": "127.0.0.1:8082"},
-  "community": {"display_name": "Acord Local", "federated_membership": "open"},
-  "messages": {"max_body_bytes": 1048576},
-  "web": {"allowed_origins": ["*"]},
-  "network": {"listen_multiaddrs": ["/ip4/127.0.0.1/tcp/0"], "bootstrap_peers": [], "peer_state_path": "./server.peers.json", "peer_exchange_enabled": true, "auto_connect_discovered_peers": true, "allow_private_peer_routes": true, "peer_policy": {"allowlist_server_ids": [], "denylist_server_ids": [], "pinned_peers": []}},
-  "health": {"listen_address": "127.0.0.1:8081"},
-  "logging": {"level": "info"},
-  "shutdown_timeout_seconds": 10
-}
-EOF
-		chmod 600 "$config_path"
-	fi
-	if [[ ! -e "$data_dir/server.key" ]]; then
-		printf 'Creating your local server identity. Save the recovery phrase shown by the next step.\n'
-		"$server_binary" identity init --keystore "$data_dir/server.key" < /dev/tty
-	fi
+if [[ "$auto_configs" == true ]]; then
+	for ((index = 0; index < server_count; index++)); do
+		if ((index == 0)); then
+			key_path="$data_dir/server.key"
+		else
+			key_path="$data_dir/server$index/server.key"
+		fi
+		if [[ ! -e "$key_path" ]]; then
+			printf 'Creating identity for server %d. Save its recovery phrase.\n' "$((index + 1))"
+			"$server_binary" identity init --keystore "$key_path" < /dev/tty
+		fi
+	done
 fi
 
 server_pids=()
@@ -169,24 +264,27 @@ for config_path in "${config_paths[@]}"; do
 	"$server_binary" run --config "$config_path" "${server_args[@]}" < /dev/tty &
 	server_pids+=("$!")
 done
-if [[ "$generated_config" == true ]]; then
-	printf 'Waiting for the local server API at 127.0.0.1:8082...\n'
-	api_ready=false
-	for _ in {1..100}; do
-		if ! kill -0 "${server_pids[0]}" 2>/dev/null; then
-			printf 'The server stopped before its API became ready. See the server error above.\n' >&2
+if [[ "$auto_configs" == true ]]; then
+	for ((index = 0; index < server_count; index++)); do
+		api_port=${api_ports[$index]}
+		printf 'Waiting for server %d API at 127.0.0.1:%s...\n' "$((index + 1))" "$api_port"
+		api_ready=false
+		for _ in {1..100}; do
+			if ! kill -0 "${server_pids[$index]}" 2>/dev/null; then
+				printf 'Server %d stopped before its API became ready. See the server error above.\n' "$((index + 1))" >&2
+				exit 1
+			fi
+			if bash -c 'exec 3<>/dev/tcp/127.0.0.1/'"$api_port"'; printf "GET /api/v1/server HTTP/1.0\r\n\r\n" >&3; IFS= read -r -t 1 status <&3; [[ "$status" == *"200"* ]]' 2>/dev/null; then
+				api_ready=true
+				break
+			fi
+			sleep 0.2
+		done
+		if [[ "$api_ready" != true ]]; then
+			printf 'Timed out waiting for server %d API at 127.0.0.1:%s.\n' "$((index + 1))" "$api_port" >&2
 			exit 1
 		fi
-		if bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082; printf "GET /api/v1/server HTTP/1.0\r\n\r\n" >&3; IFS= read -r -t 1 status <&3; [[ "$status" == *"200"* ]]' 2>/dev/null; then
-			api_ready=true
-			break
-		fi
-		sleep 0.2
 	done
-	if [[ "$api_ready" != true ]]; then
-		printf 'Timed out waiting for the local server API at 127.0.0.1:8082.\n' >&2
-		exit 1
-	fi
 fi
 for ((index = 1; index <= client_count; index++)); do
 	client_config_dir="$data_dir/clients/client-$index"
@@ -196,6 +294,11 @@ for ((index = 1; index <= client_count; index++)); do
 	client_pids+=("$!")
 done
 
+if [[ "$auto_configs" == true ]]; then
+	for ((index = 0; index < server_count; index++)); do
+		printf 'Server %d API: http://127.0.0.1:%s (%s)\n' "$((index + 1))" "${api_ports[$index]}" "${config_paths[$index]}"
+	done
+fi
 printf 'Started %d server(s) and %d independent desktop client(s). Close every desktop window or press Ctrl-C to stop the local session.\n' "${#server_pids[@]}" "$client_count"
 active_pids=("${server_pids[@]}" "${client_pids[@]}")
 result=0

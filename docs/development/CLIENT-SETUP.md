@@ -40,11 +40,23 @@ On first use, the script initializes an encrypted server identity. Save the reco
 
 The script builds the Svelte/WebAssembly frontend when dependencies are available, compiles both Go binaries into `bin/`, runs the server with logs in the current terminal, and opens the Wails client in its own window. If `client/desktop/frontend/node_modules` is missing, it runs `npm ci`. For an existing config, pass `--identity-passphrase-file` if you use a private passphrase file; otherwise the server prompts in the terminal. The file follows the server process contract: owner-only permissions and exact passphrase bytes without a trailing newline. Closing the desktop window or pressing Ctrl-C stops the local session.
 
+## Run multiple local servers and clients
+
+Use `--servers` to create or reuse local server configs and `--clients` to open multiple isolated desktop clients:
+
+```sh
+./scripts/run-local-clients.sh --servers 2 --clients 3
+```
+
+Configs are stored under `$XDG_DATA_HOME/acord/local` (default: `~/.local/share/acord/local`) as `server.json`, `server1.json`, and so on. Each generated server has its own identity, database and peer state, with distinct API and health ports. The script prints each API URL after startup. On first run, it prompts you to initialize each server identity; save each recovery phrase separately. Each client gets a separate local vault directory, so you can create or unlock different user identities in different windows. Closing one window leaves the other clients and servers running; close all client windows or press Ctrl-C to stop the session.
+
+When a generated config is still at version 3, the script saves a `.v3.bak` copy and upgrades it to version 4 with local federation settings. The local configs allow private routes so the servers can reach each other's loopback endpoints during development. For explicit configs, pass `--server CONFIG` once per server; those files must already have unique ports, databases and server keystores. A shared `--identity-passphrase-file` works only if all started server keystores use that same passphrase.
+
 ## Connect to a server
 
 Enter the server API origin, for example `https://chat.example.org`. The client allows plain HTTP only for localhost development. Remote deployments need HTTPS and WebSocket upgrade support (WSS); configure the server to bind the API to loopback behind a TLS reverse proxy. The server ID is derived from its root key and signed identity challenges are verified before the client creates proofs.
 
-Config version 3 enables the client API and creates a default community/channel. Set a unique `client_api.listen_address`, `storage.database_path`, `community.display_name`, `registration.mode`, `messages.max_body_bytes`, and `web.allowed_origins`; see [server client API deployment v1](../architecture/server-client-api-v1.md) for the full schema and security notes. Remote clients must not connect to a plaintext public API listener.
+Config version 3 enables the client API and creates a default community/channel. Config version 4 adds federation admission and peer-exchange settings. See [server client API deployment v1](../architecture/server-client-api-v1.md) for the full schema and security notes. Remote clients must not connect to a plaintext public API listener.
 
 After the first account registers, stop the server and claim the community owner if channel administration is needed:
 
@@ -56,4 +68,4 @@ The command is idempotent for the current owner and refuses to replace an existi
 
 ## Current prototype limits
 
-Messages and profile text are server-authoritative and are not end-to-end encrypted. The local cache encrypts recent messages and is read-only while offline. Sessions are memory-only and a server restart requires signing in again. Federation, direct messages, attachments and robust offline sending are not implemented in this milestone slice.
+Messages and profile text are server-authoritative and are not end-to-end encrypted. The local cache encrypts recent messages and is read-only while offline. Sessions are memory-only and a server restart requires signing in again. Milestone 4 supports federated community membership and community-hosted messages; direct messages, attachments and robust offline sending remain unimplemented.
