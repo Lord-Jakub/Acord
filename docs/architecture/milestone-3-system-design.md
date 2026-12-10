@@ -121,6 +121,6 @@ Implement in that order after the Wails/Go-WASM feasibility spike. Add shared fi
 
 - A web client host can alter the code served to web users. The official host is convenient but not required; desktop bundles its own code.
 - TLS protects client/server transport but does not hide messages from the community server. Community messages are not E2E encrypted.
-- Offline cache is read-only. Offline writes, conflict resolution and durable outbound queues are deferred to Milestone 5.
+- Offline cache is read-only. Offline writes and conflict resolution are outside M3. Milestone 5 hardens synchronous federation and message-history recovery; durable federation queues are deferred under [ADR-008](../decisions/ADR-008-milestone-5-synchronous-hardening.md).
 - The account root key is shared across devices and has no per-device revocation. Desktop and web sessions are separate server sessions for the same identity.
 - No federation, DMs, presence, attachments, message history revisions, full moderation or global discovery are part of M3.

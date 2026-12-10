@@ -108,14 +108,16 @@ Exit criteria:
 **Goal:** Harden the working networked prototype before expanding its feature surface.
 
 Work:
-- Add durable federation queues, event IDs, idempotency, acknowledgements, bounded retries, expiry and deduplication.
-- Expand protocol conformance and interoperability tests across malformed input, replay, duplicates, timeout, disconnect, restart and mixed versions.
+- Harden existing synchronous federation and client/community recovery across malformed input, replay, duplicates, timeout, disconnect and restart; preserve v1 retry limits and wire behavior.
+- Verify message mutation idempotency, event deduplication and history catch-up across uncertain responses and reconnects. Community message content stays at its community host.
 - Add resource quotas, abuse controls, monitoring, backup/restore and documented upgrade/recovery procedures.
 - Run load and fault-injection tests; assess supported platforms and add implementations deliberately.
 - Review security and privacy assumptions, logs, retention and operational exposure.
 
+Milestone 5 does not add a durable federation queue or copy community message content to home servers. Durable delivery is deferred until a specific event class and delivery requirement are approved; see [ADR-008](docs/decisions/ADR-008-milestone-5-synchronous-hardening.md) and the [Milestone 5 robustness specification](docs/development/MILESTONE-5-ROBUSTNESS-SPEC.md).
+
 Exit criteria:
-- Temporary failures do not silently lose or duplicate prototype events; recovery behavior is tested.
+- Temporary failures in the existing synchronous request and message paths do not silently lose or duplicate committed prototype state; retry and history recovery are tested. No server-to-server at-least-once queue guarantee is claimed.
 - Operators can back up, restore, upgrade and monitor a server using documented procedures.
 - Resource limits and supported-platform boundaries are explicit and verified.
 

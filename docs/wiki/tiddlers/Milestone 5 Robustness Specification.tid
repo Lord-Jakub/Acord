@@ -1,0 +1,19 @@
+title: Milestone 5 Robustness Specification
+tags: Acord Roadmap Operations Reliability Protocols
+type: text/vnd.tiddlywiki
+
+!! Status
+Normative M5 scope and acceptance contract. The project owner selected synchronous federation hardening and deferred durable federation queues in [[ADR 008 Milestone 5 Synchronous Hardening]].
+
+!! Scope
+`docs/development/MILESTONE-5-ROBUSTNESS-SPEC.md` specifies failure recovery, idempotent writes, event/history catch-up, current resource ceilings, privacy-safe monitoring, backup/restore/upgrade operations, platform boundaries and required validation. It preserves M4 community message locality and federation v1 wire behavior.
+
+!! Current implementation
+The first M5 slice adds `acord-server database backup` and a restore runbook. End-to-end restore, boundary/fault tests and operations validation remain planned in `docs/development/MILESTONE-5-PLAN.md`.
+
+!! Related
+- [[Implementation Roadmap]]
+- [[Federation v1]]
+- [[Server Backup and Restore]]
+- [[Server Process Contract]]
+- `docs/decisions/ADR-008-milestone-5-synchronous-hardening.md`

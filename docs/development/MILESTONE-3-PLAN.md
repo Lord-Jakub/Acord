@@ -21,7 +21,7 @@ In scope:
 
 At runtime both clients communicate only with Acord servers selected by the user. They must not depend on a central login, discovery, telemetry, push-notification or application-hosting service. The desktop app bundles its frontend assets and does not fetch executable UI code from the home server. The web app is a static build that anyone can host; the project owner will also operate the official web client. Static hosting delivers the application code only: the web app connects directly to the selected Acord server for API/WebSocket traffic and does not proxy through the official host. Users trust the origin serving web-client code with the code that runs locally; the standalone desktop app avoids that remote-code trust.
 
-Out of scope: federation, multi-server membership, direct messages, E2E encryption, file attachments, advanced roles/moderation, presence, reliable offline event queues and production-scale hardening. Robust federation queues and broad operational hardening remain Milestone 5 work.
+Out of scope: federation, multi-server membership, direct messages, E2E encryption, file attachments, advanced roles/moderation, presence, reliable offline event queues and production-scale hardening. Broad operational hardening remains Milestone 5 work. Durable federation queues are deferred under [ADR-008](../decisions/ADR-008-milestone-5-synchronous-hardening.md) until a concrete event class requires them.
 
 ## 2. User journey and exit criteria
 

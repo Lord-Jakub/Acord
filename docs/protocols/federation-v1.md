@@ -9,7 +9,7 @@
 
 Federation v1 is a bounded server-to-server request/response protocol over a libp2p TCP connection. It authenticates the remote Acord server using the existing peer handshake before federation operations. The community server remains authoritative for community membership, roles, channels and messages. A user's home server remains authoritative for its local account and profile. Federation does not make either server globally trusted.
 
-V1 supports bounded peer exchange of signed server descriptors, signed descriptor retrieval and public home-profile lookup, including normalized avatar bytes. It does not replicate community message history, provide store-and-forward queues, create home-server accounts, migrate identities, carry direct messages, or implement a DHT. Community clients connect directly to the community server. Durable federation delivery and broad retry guarantees remain Milestone 5 work.
+V1 supports bounded peer exchange of signed server descriptors, signed descriptor retrieval and public home-profile lookup, including normalized avatar bytes. It does not replicate community message history, provide store-and-forward queues, create home-server accounts, migrate identities, carry direct messages, or implement a DHT. Community clients connect directly to the community server. Milestone 5 hardens these synchronous operations and does not add durable federation delivery; see [ADR-008](../decisions/ADR-008-milestone-5-synchronous-hardening.md). Any future delivery protocol requires an approved event class and its own versioned specification.
 
 ## 2. Transport and session state
 

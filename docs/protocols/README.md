@@ -34,7 +34,7 @@ Every communication boundary in Acord—including server-to-server protocols, cl
 | Identity location / migration | User/client ↔ servers | Publish the user's signed current home-server location | Later |
 | Membership | User client ↔ community server; community server ↔ home server | Prove user key control, validate home profile, create/leave community-local membership | Milestone 4 implementation contract |
 | Community messaging | Client ↔ community server | Send, retrieve, edit/delete and synchronize community messages | Implemented v1 single-server behavior; federated API v1 specified for Milestone 4 |
-| Federation | Server ↔ server | Authenticate peers; exchange descriptors, bounded peer lists and nonce-bound public profiles | Synchronous bounded requests specified for Milestone 4; durable delivery is later robustness work |
+| Federation | Server ↔ server | Authenticate peers; exchange descriptors, bounded peer lists and nonce-bound public profiles | Synchronous bounded requests; Milestone 5 hardens this contract and defers durable queues under ADR-008 |
 | Direct-message inbox | Home server ↔ home server; client ↔ home server | Deliver encrypted envelopes and retrieve them offline | Later |
 | Notifications | Community server ↔ home server; client ↔ home server | Deliver persistent mention/reply events | Later |
 | Presence | Client ↔ community server; optionally server ↔ server | Temporary session status with expiry and privacy controls | Optional/later |
@@ -157,7 +157,7 @@ The single-server implementation contract is [`community-messaging-v1.md`](commu
 
 **Invariants:** Delivery is at-least-once at the transport/application boundary unless a future spec states otherwise; receivers must make processing idempotent. An acknowledgement must have an unambiguous meaning (received, validated, durably stored or processed). Duplicate events must not duplicate user-visible results. Expired or invalid events must receive defined errors.
 
-The Milestone 4 protocol draft [`federation-v1.md`](federation-v1.md) defines only bounded synchronous descriptor/profile requests. Durable event queues, acknowledgements, retry schedules, ordering and backpressure are robustness work and are not claimed by that v1.
+The Milestone 4 protocol [`federation-v1.md`](federation-v1.md) defines only bounded synchronous descriptor/profile requests. Per [ADR-008](../decisions/ADR-008-milestone-5-synchronous-hardening.md), Milestone 5 tests and hardens those operations; it does not add durable event queues, acknowledgements, ordering or server-to-server message replication. Any later delivery contract must first select an event class and define retry, expiry, deduplication, backpressure and version behavior.
 
 ### 6.7 Direct-message inbox protocol
 
