@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/jsonstrict"
@@ -124,7 +125,7 @@ func open(path string, allowV2 bool) (*Store, error) {
 			return nil, errors.New("invalid peer state v2 descriptor collections")
 		}
 		s.formatVersion = 2
-		if err := validateDescriptors(f.DescriptorHighwater, f.Descriptors); err != nil {
+		if err := validateDescriptors(f.DescriptorHighwater, f.Descriptors, uint64(time.Now().Unix())); err != nil {
 			return nil, err
 		}
 		s.descriptorHighwater = append([]DescriptorHighwater{}, f.DescriptorHighwater...)
@@ -160,11 +161,11 @@ func open(path string, allowV2 bool) (*Store, error) {
 	return s, nil
 }
 
-func validateDescriptors(highwater []DescriptorHighwater, cached []CachedDescriptor) error {
+func validateDescriptors(highwater []DescriptorHighwater, cached []CachedDescriptor, now uint64) error {
 	byID := make(map[string]DescriptorHighwater, len(highwater))
 	previous := ""
 	for _, record := range highwater {
-		if identity.ValidateServerID(record.ServerID) != nil || record.Sequence == 0 || len(record.PayloadDigest) != 64 || record.PayloadDigest != strings.ToLower(record.PayloadDigest) {
+		if identity.ValidateServerID(record.ServerID) != nil || record.Sequence == 0 || record.ExpiresAt == 0 || len(record.PayloadDigest) != 64 || record.PayloadDigest != strings.ToLower(record.PayloadDigest) {
 			return errors.New("invalid descriptor high-water record")
 		}
 		if _, err := hex.DecodeString(record.PayloadDigest); err != nil {
@@ -180,6 +181,9 @@ func validateDescriptors(highwater []DescriptorHighwater, cached []CachedDescrip
 	for _, entry := range cached {
 		if identity.ValidateServerID(entry.ServerID) != nil || previous != "" && entry.ServerID <= previous {
 			return errors.New("descriptor cache is not sorted or contains an invalid ID")
+		}
+		if entry.CachedAt > now && entry.CachedAt-now > 300 {
+			return errors.New("cached descriptor timestamp is in the future")
 		}
 		previous = entry.ServerID
 		payload, err := base64.RawURLEncoding.DecodeString(entry.PayloadCBOR)

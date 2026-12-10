@@ -7,9 +7,13 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/Lord-Jakub/Acord/internal/federation"
 	"github.com/Lord-Jakub/Acord/internal/peerproto"
+	"github.com/Lord-Jakub/Acord/internal/routepolicy"
+	"github.com/Lord-Jakub/Acord/internal/serverdescriptor"
 	"github.com/Lord-Jakub/Acord/internal/transportid"
 	lib "github.com/libp2p/go-libp2p"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
@@ -22,7 +26,13 @@ import (
 )
 
 // Node wraps the libp2p host and exposes transport operations to composition code.
-type Node struct{ host host.Host }
+type Node struct {
+	host                  host.Host
+	authMu                sync.RWMutex
+	authenticated         map[string]string // connection ID -> verified Acord server ID
+	callbackNotified      map[string]bool
+	authenticatedCallback func(string, string)
+}
 
 // New builds a host with a persistent Ed25519 seed and only the TCP transport.
 // Listening is a separate step so the caller can persist its binding before
@@ -39,7 +49,7 @@ func New(hostSeed []byte) (*Node, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create libp2p host: %w", err)
 	}
-	return &Node{host: h}, nil
+	return &Node{host: h, authenticated: make(map[string]string), callbackNotified: make(map[string]bool)}, nil
 }
 
 // PeerID returns the canonical printable libp2p Peer ID.
@@ -75,11 +85,145 @@ func (n *Node) Listen(addresses []string) error {
 
 // InstallHandshake registers Acord handshake v1 and supplies authenticated Peer IDs.
 func (n *Node) InstallHandshake(h *peerproto.Handler) {
-	n.host.SetStreamHandler(protocol.ID(peerproto.ProtocolID), func(s network.Stream) { h.HandleStream(s, []byte(s.Conn().RemotePeer())) })
+	n.host.SetStreamHandler(protocol.ID(peerproto.ProtocolID), func(s network.Stream) {
+		result, err := h.Exchange(context.Background(), s, []byte(s.Conn().RemotePeer()))
+		if err == nil && !s.Conn().IsClosed() {
+			if !n.rememberAuthenticated(s.Conn(), result.ServerID) {
+				_ = s.Conn().Close()
+			}
+		}
+		_ = s.Close()
+	})
+}
+
+func (n *Node) rememberAuthenticated(conn network.Conn, serverID string) bool {
+	liveConnections := make(map[string]bool)
+	for _, live := range n.host.Network().Conns() {
+		if !live.IsClosed() {
+			liveConnections[live.ID()] = true
+		}
+	}
+	n.authMu.Lock()
+	for id := range n.authenticated {
+		if !liveConnections[id] {
+			delete(n.authenticated, id)
+			delete(n.callbackNotified, id)
+		}
+	}
+	previous, alreadyAuthenticated := n.authenticated[conn.ID()]
+	if alreadyAuthenticated && previous != serverID {
+		n.authMu.Unlock()
+		return false
+	}
+	unique := map[string]bool{}
+	for connectionID, id := range n.authenticated {
+		if liveConnections[connectionID] {
+			unique[id] = true
+		}
+	}
+	if !alreadyAuthenticated && !unique[serverID] && len(unique) >= 32 {
+		n.authMu.Unlock()
+		return false
+	}
+	n.authenticated[conn.ID()] = serverID
+	callback := n.authenticatedCallback
+	notify := callback != nil && !n.callbackNotified[conn.ID()]
+	if notify {
+		n.callbackNotified[conn.ID()] = true
+	}
+	n.authMu.Unlock()
+	if notify {
+		callback(conn.RemotePeer().String(), serverID)
+	}
+	return true
+}
+
+// SetAuthenticatedCallback registers a notification fired after each successful handshake.
+func (n *Node) SetAuthenticatedCallback(callback func(peerID, serverID string)) {
+	liveConnections := make(map[string]string)
+	for _, conn := range n.host.Network().Conns() {
+		if !conn.IsClosed() {
+			liveConnections[conn.ID()] = conn.RemotePeer().String()
+		}
+	}
+	n.authMu.Lock()
+	n.authenticatedCallback = callback
+	type item struct{ peerID, serverID string }
+	var pending []item
+	for id, serverID := range n.authenticated {
+		if peerID, live := liveConnections[id]; live && !n.callbackNotified[id] {
+			pending = append(pending, item{peerID, serverID})
+			n.callbackNotified[id] = true
+		}
+	}
+	n.authMu.Unlock()
+	if callback != nil {
+		for _, item := range pending {
+			callback(item.peerID, item.serverID)
+		}
+	}
+}
+
+// AuthenticatedServerID returns the handshake identity only for the stream's exact live connection.
+func (n *Node) AuthenticatedServerID(stream network.Stream) (string, bool) {
+	if stream == nil || stream.Conn().IsClosed() {
+		return "", false
+	}
+	n.authMu.RLock()
+	serverID, ok := n.authenticated[stream.Conn().ID()]
+	n.authMu.RUnlock()
+	return serverID, ok
+}
+
+// AuthenticatedPeers snapshots server identities bound to currently live connections.
+func (n *Node) AuthenticatedPeers() []string {
+	out := make([]string, 0)
+	n.authMu.RLock()
+	defer n.authMu.RUnlock()
+	seen := make(map[string]bool)
+	for _, conn := range n.host.Network().Conns() {
+		if serverID, ok := n.authenticated[conn.ID()]; ok && !conn.IsClosed() && !seen[serverID] {
+			seen[serverID] = true
+			out = append(out, serverID)
+		}
+	}
+	return out
 }
 
 // RemoveHandshake stops accepting new handshake streams.
 func (n *Node) RemoveHandshake() { n.host.RemoveStreamHandler(protocol.ID(peerproto.ProtocolID)) }
+
+// InstallFederation accepts streams only when their exact live connection completed handshake v1.
+func (n *Node) InstallFederation(handle func(network.Stream, string)) {
+	n.host.SetStreamHandler(protocol.ID(federation.ProtocolID), func(s network.Stream) {
+		serverID, ok := n.AuthenticatedServerID(s)
+		if !ok {
+			_ = s.Reset()
+			return
+		}
+		handle(s, serverID)
+	})
+}
+
+// OpenFederationStream opens v1 only over a connection already authenticated by handshake v1.
+func (n *Node) OpenFederationStream(ctx context.Context, peerID string) (network.Stream, string, error) {
+	id, err := peer.Decode(peerID)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode peer ID: %w", err)
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		stream, err := n.host.NewStream(ctx, id, protocol.ID(federation.ProtocolID))
+		if err != nil {
+			return nil, "", err
+		}
+		serverID, ok := n.AuthenticatedServerID(stream)
+		if ok && stream.Conn().RemotePeer() == id {
+			return stream, serverID, nil
+		}
+		_ = stream.Reset()
+	}
+	return nil, "", errors.New("no federation stream on an authenticated peer connection")
+}
 
 // BootstrapAttempt dials one configured peer and runs one bounded v1 handshake.
 func (n *Node) BootstrapAttempt(ctx context.Context, address string, h *peerproto.Handler) (string, error) {
@@ -99,7 +243,13 @@ func (n *Node) BootstrapAttempt(ctx context.Context, address string, h *peerprot
 	if err != nil {
 		return info.ID.String(), err
 	}
-	_, exchangeErr := h.Exchange(ctx, s, []byte(info.ID))
+	result, exchangeErr := h.Exchange(ctx, s, []byte(info.ID))
+	if exchangeErr == nil && !s.Conn().IsClosed() {
+		if !n.rememberAuthenticated(s.Conn(), result.ServerID) {
+			_ = s.Conn().Close()
+			return info.ID.String(), errors.New("connection rejected by authenticated peer identity or capacity policy")
+		}
+	}
 	closeErr := s.Close()
 	if exchangeErr != nil {
 		return info.ID.String(), exchangeErr
@@ -117,6 +267,101 @@ func (n *Node) Connected(text string) bool {
 		return false
 	}
 	return n.host.Network().Connectedness(id) == network.Connected
+}
+
+// DialDescriptor verifies local identity policy before resolving or dialing a signed endpoint.
+func (n *Node) DialDescriptor(ctx context.Context, descriptor serverdescriptor.Descriptor, allowPrivate bool, policy peerproto.Policy, handshake *peerproto.Handler) error {
+	verified, err := serverdescriptor.Verify(descriptor.Payload, descriptor.Signature, uint64(time.Now().Unix()))
+	if err != nil {
+		return fmt.Errorf("verify descriptor before dialing: %w", err)
+	}
+	if verified.ServerID != descriptor.ServerID {
+		return errors.New("descriptor server ID changed before dialing")
+	}
+	descriptor = verified
+	if policy.Denylist[descriptor.ServerID] {
+		return errors.New("descriptor server ID is denied by local policy")
+	}
+	if len(policy.Allowlist) > 0 && !policy.Allowlist[descriptor.ServerID] {
+		return errors.New("descriptor server ID is not in the local allowlist")
+	}
+	if pinned, ok := policy.Pinned[descriptor.ServerID]; ok {
+		matched := false
+		for _, endpoint := range descriptor.Endpoints {
+			a, err := ma.NewMultiaddr(endpoint)
+			if err != nil {
+				continue
+			}
+			parts := ma.Split(a)
+			if len(parts) != 3 {
+				continue
+			}
+			peerText, err := parts[2].ValueForProtocol(ma.P_P2P)
+			if err != nil {
+				continue
+			}
+			_, raw, err := transportid.CanonicalLibp2pPeerID(peerText)
+			if err == nil && string(raw) == string(pinned) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return errors.New("descriptor endpoints do not match the pinned transport peer")
+		}
+	}
+	var failures []error
+	for _, endpoint := range descriptor.Endpoints {
+		routes, err := routepolicy.ResolveDescriptorEndpoint(ctx, endpoint, allowPrivate, nil)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		for _, route := range routes {
+			peerID, err := n.BootstrapAttempt(ctx, route, handshake)
+			if err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			serverID, ok := n.AuthenticatedServerIDForPeerID(peerID)
+			if !ok || serverID != descriptor.ServerID {
+				failures = append(failures, errors.New("descriptor server ID does not match authenticated peer"))
+				continue
+			}
+			return nil
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// HasAuthenticatedServer reports whether any live connection completed handshake v1 for serverID.
+func (n *Node) HasAuthenticatedServer(serverID string) bool {
+	for _, id := range n.AuthenticatedPeers() {
+		if id == serverID {
+			return true
+		}
+	}
+	return false
+}
+
+// AuthenticatedServerIDForPeerID returns the unique handshake identity on live connections to a Peer ID.
+func (n *Node) AuthenticatedServerIDForPeerID(peerID string) (string, bool) {
+	id, err := peer.Decode(peerID)
+	if err != nil {
+		return "", false
+	}
+	n.authMu.RLock()
+	defer n.authMu.RUnlock()
+	serverID := ""
+	for _, conn := range n.host.Network().ConnsToPeer(id) {
+		if value, ok := n.authenticated[conn.ID()]; ok && !conn.IsClosed() {
+			if serverID != "" && serverID != value {
+				return "", false
+			}
+			serverID = value
+		}
+	}
+	return serverID, serverID != ""
 }
 
 // CanonicalPeerID validates and decodes canonical libp2p Peer ID text.

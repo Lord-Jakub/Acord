@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	crand "crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -25,13 +27,16 @@ import (
 	"github.com/Lord-Jakub/Acord/internal/clientapi"
 	"github.com/Lord-Jakub/Acord/internal/community"
 	"github.com/Lord-Jakub/Acord/internal/config"
+	"github.com/Lord-Jakub/Acord/internal/federation"
 	"github.com/Lord-Jakub/Acord/internal/identity"
 	"github.com/Lord-Jakub/Acord/internal/messaging"
 	"github.com/Lord-Jakub/Acord/internal/peerproto"
 	"github.com/Lord-Jakub/Acord/internal/peerstate"
 	"github.com/Lord-Jakub/Acord/internal/securefile"
+	"github.com/Lord-Jakub/Acord/internal/serverdescriptor"
 	"github.com/Lord-Jakub/Acord/internal/useraccount"
 	"github.com/Lord-Jakub/Acord/internal/useridentity"
+	libnetwork "github.com/libp2p/go-libp2p/core/network"
 	"golang.org/x/term"
 )
 
@@ -497,12 +502,38 @@ func serve(configPath, passFile string) error {
 		return exitError{4, err.Error()}
 	}
 	policy := buildPolicy(cfg)
+	var discoveryQueue *federation.DiscoveryDialQueue
+	autoConnectDiscovered := cfg.ConfigVersion >= 4 && cfg.Network.AutoConnectDiscoveredPeers != nil && *cfg.Network.AutoConnectDiscoveredPeers
+	if autoConnectDiscovered {
+		discoveryQueue = federation.NewDiscoveryDialQueue()
+	}
 	handler := peerproto.NewHandler(local, policy, store)
 	node.InstallHandshake(handler)
 	if err := node.Listen(cfg.Network.ListenMultiaddrs); err != nil {
 		_ = node.Close()
 		_ = healthListener.Close()
 		return exitError{4, fmt.Sprintf("bind network listeners: %v", err)}
+	}
+	if cfg.ConfigVersion >= 4 {
+		endpoints := node.Addrs()
+		sort.Strings(endpoints)
+		now := uint64(time.Now().Unix())
+		localDescriptor, err := serverdescriptor.Create(secrets.RootSeed, seq, now, now+serverdescriptor.MaxValiditySeconds, endpoints, []string{"acord/federation/1"})
+		if err != nil {
+			_ = node.Close()
+			_ = healthListener.Close()
+			return exitError{4, fmt.Sprintf("create local server descriptor: %v", err)}
+		}
+		peerExchangeEnabled := cfg.Network.PeerExchangeEnabled != nil && *cfg.Network.PeerExchangeEnabled
+		federationHandler := federation.NewHandler(store, func() (serverdescriptor.Descriptor, bool) { return localDescriptor, true }, node.AuthenticatedPeers, peerExchangeEnabled)
+		node.InstallFederation(func(stream libnetwork.Stream, remoteServerID string) {
+			if err := federationHandler.Handle(stream, remoteServerID); err != nil {
+				slog.Warn("federation request failed", "server_id", remoteServerID, "error", err)
+			}
+		})
+		node.SetAuthenticatedCallback(func(remotePeerID, remoteServerID string) {
+			go refreshFederatedPeer(ctx, node, store, remotePeerID, local.ServerID, remoteServerID, peerExchangeEnabled, autoConnectDiscovered, discoveryQueue, logger)
+		})
 	}
 	if clientAPIHandler != nil {
 		apiListener, err := net.Listen("tcp", cfg.ClientAPI.ListenAddress)
@@ -525,6 +556,29 @@ func serve(configPath, passFile string) error {
 	}
 	state.ready.Store(true)
 	slog.Info("Acord server started", "server_id", local.ServerID, "peer_id", peerID, "listen_multiaddrs", node.Addrs())
+	if discoveryQueue != nil {
+		go discoveryQueue.Run(ctx, func(dialCtx context.Context, descriptor serverdescriptor.Descriptor) error {
+			if node.HasAuthenticatedServer(descriptor.ServerID) {
+				return nil
+			}
+			if err := node.DialDescriptor(dialCtx, descriptor, cfg.Network.AllowPrivatePeerRoutes, policy, handler); err != nil {
+				logger.Warn("discovery dial failed", "server_id", descriptor.ServerID, "error", err)
+				return err
+			}
+			return nil
+		})
+		for _, cached := range store.CachedDescriptors() {
+			payload, payloadErr := base64.RawURLEncoding.DecodeString(cached.PayloadCBOR)
+			signature, signatureErr := base64.RawURLEncoding.DecodeString(cached.Signature)
+			if payloadErr != nil || signatureErr != nil {
+				continue
+			}
+			descriptor, verifyErr := serverdescriptor.Verify(payload, signature, uint64(time.Now().Unix()))
+			if verifyErr == nil && !node.HasAuthenticatedServer(descriptor.ServerID) {
+				discoveryQueue.Enqueue(descriptor)
+			}
+		}
+	}
 	for _, addr := range cfg.Network.BootstrapPeers {
 		go bootstrapLoop(ctx, node, handler, addr, logger)
 	}
@@ -599,6 +653,98 @@ func serve(configPath, passFile string) error {
 		slog.Warn("network shutdown returned error", "error", closeErr)
 	}
 	return nil
+}
+
+func refreshFederatedPeer(ctx context.Context, node *libp2padapter.Node, store *peerstate.Store, remotePeerID, localServerID, expectedServerID string, peerExchangeEnabled, autoConnect bool, discoveryQueue *federation.DiscoveryDialQueue, logger *slog.Logger) {
+	refreshCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	stream, authenticatedID, err := node.OpenFederationStream(refreshCtx, remotePeerID)
+	if err != nil {
+		logger.Warn("cannot open authenticated federation stream", "peer_id", remotePeerID, "error", err)
+		return
+	}
+	if authenticatedID != expectedServerID {
+		_ = stream.Reset()
+		logger.Warn("federation identity changed after handshake", "peer_id", remotePeerID)
+		return
+	}
+	response, err := federation.Request(stream, "descriptor.get", nil)
+	if err != nil {
+		logger.Warn("remote descriptor request failed", "server_id", expectedServerID, "error", err)
+		return
+	}
+	pair, ok := response.([]any)
+	if !ok || len(pair) != 2 {
+		logger.Warn("remote descriptor response malformed", "server_id", expectedServerID)
+		return
+	}
+	payload, payloadOK := pair[0].([]byte)
+	signature, signatureOK := pair[1].([]byte)
+	if !payloadOK || !signatureOK {
+		logger.Warn("remote descriptor response has invalid types", "server_id", expectedServerID)
+		return
+	}
+	now := uint64(time.Now().Unix())
+	descriptor, err := serverdescriptor.Verify(payload, signature, now)
+	if err != nil || descriptor.ServerID != expectedServerID {
+		logger.Warn("remote descriptor failed verification", "server_id", expectedServerID, "error", err)
+		return
+	}
+	if ok, err := store.CommitDescriptor(payload, signature, now); err != nil || !ok {
+		logger.Warn("remote descriptor could not be committed", "server_id", expectedServerID, "error", err)
+		return
+	}
+	if !peerExchangeEnabled {
+		return
+	}
+	stream, authenticatedID, err = node.OpenFederationStream(refreshCtx, remotePeerID)
+	if err != nil || authenticatedID != expectedServerID {
+		logger.Warn("cannot open peer-list stream", "server_id", expectedServerID, "error", err)
+		return
+	}
+	response, err = federation.Request(stream, "peer.list", []any{uint64(32)})
+	if err != nil {
+		logger.Warn("peer list request failed", "server_id", expectedServerID, "error", err)
+		return
+	}
+	entries, ok := response.([]any)
+	if !ok || len(entries) > 32 {
+		logger.Warn("peer list response malformed", "server_id", expectedServerID)
+		return
+	}
+	verified := make([]serverdescriptor.Descriptor, 0, len(entries))
+	seen := map[string]bool{expectedServerID: true, localServerID: true}
+	for _, entry := range entries {
+		item, ok := entry.([]any)
+		if !ok || len(item) != 2 {
+			logger.Warn("peer list entry malformed", "server_id", expectedServerID)
+			return
+		}
+		p, ok0 := item[0].([]byte)
+		sig, ok1 := item[1].([]byte)
+		if !ok0 || !ok1 {
+			logger.Warn("peer list entry has invalid types", "server_id", expectedServerID)
+			return
+		}
+		d, err := serverdescriptor.Verify(p, sig, now)
+		if err != nil || seen[d.ServerID] {
+			logger.Warn("peer list descriptor invalid or duplicated", "server_id", expectedServerID, "error", err)
+			return
+		}
+		seen[d.ServerID] = true
+		verified = append(verified, d)
+	}
+	for _, d := range verified {
+		if ok, err := store.CommitDescriptor(d.Payload, d.Signature, now); err != nil || !ok {
+			logger.Warn("introduced descriptor rejected locally", "server_id", d.ServerID, "error", err)
+			continue
+		}
+		if autoConnect && discoveryQueue != nil && !node.HasAuthenticatedServer(d.ServerID) {
+			if !discoveryQueue.Enqueue(d) {
+				logger.Debug("discovery candidate already queued or queue is full", "server_id", d.ServerID)
+			}
+		}
+	}
 }
 
 func newLogger(level string) *slog.Logger {

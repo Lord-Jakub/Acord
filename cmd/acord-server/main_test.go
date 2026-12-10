@@ -103,10 +103,14 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 	_ = apiProbe.Close()
 	configPath := filepath.Join(dir, "server.json")
 	databasePath := filepath.Join(dir, "private", "accounts.sqlite")
-	cfg := map[string]any{"config_version": 3, "identity": map[string]any{"keystore_path": keyPath},
+	peerStatePath := keyPath + ".peers.json"
+	if err := os.WriteFile(peerStatePath, []byte(`{"format_version":1,"bindings":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := map[string]any{"config_version": 4, "identity": map[string]any{"keystore_path": keyPath},
 		"storage": map[string]any{"database_path": databasePath}, "registration": map[string]any{"mode": "open"},
 		"client_api": map[string]any{"listen_address": apiAddr},
-		"network":    map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}},
+		"network":    map[string]any{"listen_multiaddrs": []string{"/ip4/127.0.0.1/tcp/0"}, "bootstrap_peers": []string{}, "peer_state_path": peerStatePath},
 		"health":     map[string]any{"listen_address": healthAddr}}
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
@@ -147,6 +151,22 @@ func TestServerStartsReadyAndShutsDownOnSignal(t *testing.T) {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		t.Fatalf("server never became ready; output: %s", output.String())
+	}
+	peerState, err := os.ReadFile(peerStatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persistedState struct {
+		FormatVersion       int   `json:"format_version"`
+		Bindings            []any `json:"bindings"`
+		DescriptorHighwater []any `json:"descriptor_highwater"`
+		Descriptors         []any `json:"descriptors"`
+	}
+	if err := json.Unmarshal(peerState, &persistedState); err != nil {
+		t.Fatal(err)
+	}
+	if persistedState.FormatVersion != 2 || persistedState.Bindings == nil || persistedState.DescriptorHighwater == nil || persistedState.Descriptors == nil {
+		t.Fatalf("v4 startup did not complete peer-state migration before readiness: %s", peerState)
 	}
 	if !strings.Contains(output.String(), `"msg":"Client API listening on 127.0.0.1:`) || !strings.Contains(output.String(), `"ip":"127.0.0.1","port":"`) {
 		t.Fatalf("server did not report the client API IP and port: %s", output.String())

@@ -1,0 +1,22 @@
+title: Federation Module
+tags: Acord Code Module Federation Networking
+type: text/vnd.tiddlywiki
+
+!! Status
+`internal/federation` implements bounded federation v1 request/response streams for `descriptor.get` and `peer.list`; bounded automatic discovery dialing is implemented for verified descriptors. Profile lookup and cross-server membership are not yet implemented.
+
+!! Source and entry points
+`Handler.Handle` serves one request per stream. `Request`, `ReadFrame` and `WriteFrame` implement the client/framing boundary. `DiscoveryDialQueue` bounds the queue, concurrent dials and per-candidate/global attempt rates.
+
+!! Dependencies and invariants
+The libp2p adapter supplies the exact connection's handshake-authenticated `server_id`. The handler serves introductions only for active authenticated peers and returns independently verifiable descriptors. The server persists each descriptor before enqueueing it; route policy resolves DNS to literal checked IP endpoints used for dialing.
+
+!! Contracts and tests
+Canonical contract: `docs/protocols/federation-v1.md`; descriptors: `docs/protocols/server-descriptor-v1.md`. Tests: `go test ./internal/federation`; authenticated two-node stream test: `go test ./internal/adapters/network/libp2p -run TestTwoLocalNodesAuthenticateAndProbe`; transitive three-node test: `go test ./internal/adapters/network/libp2p -run TestThreeNodePeerListEnablesTransitiveDescriptorDial`.
+
+!! Related
+- [[Federation v1]]
+- [[Server Descriptor Module]]
+- [[Route Policy Module]]
+- [[Server Network Adapter]]
+- [[Server Peer State]]

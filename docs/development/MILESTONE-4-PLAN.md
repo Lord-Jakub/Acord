@@ -1,6 +1,6 @@
 # Milestone 4 Plan — Networked Two-Server Prototype
 
-- **Status:** Implementation-ready plan and protocol contracts; product and topology decisions are recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md)
+- **Status:** Implementation in progress; config v4, peer-state v2, signed descriptors, authenticated federation streams, `descriptor.get` and bounded `peer.list` are implemented. Product and topology decisions are recorded in [ADR-007](../decisions/ADR-007-milestone-4-peer-mesh-and-profile-policy.md).
 - **Goal:** A user registered on home server A joins a community on independently operated server B, reads/sends messages there using the same identity, and can inspect other members' profiles.
 - **Canonical protocol specifications:** [server descriptor v1](../protocols/server-descriptor-v1.md), [federation v1](../protocols/federation-v1.md), [cross-server membership v1](../protocols/cross-server-membership-v1.md), and [federated community client API v1](../protocols/federated-community-v1.md).
 - **System boundaries:** [architecture overview](../architecture/overview.md), [server identity and handshake v1](../protocols/server-identity-and-handshake-v1.md), [user identity v1](../protocols/user-identity-v1.md), [community and messaging v1](../protocols/community-messaging-v1.md), [ADR-003](../decisions/ADR-003-prototype-first-roadmap.md).
@@ -83,5 +83,15 @@ These owner decisions resolve the product questions raised before implementation
 - **Decentralized peer topology:** no central directory or seed is authoritative. Operators can supply seed peers to bootstrap reachability. Authenticated peers exchange bounded signed descriptors; each receiver independently verifies and applies local policy before caching or dialing. Acord server identity is self-certifying, not a reputation/trust guarantee.
 
 The M4 peer mesh is a bounded partial mesh, not all-to-all connectivity. Default caps and disclosure/connection rules are specified in [federation v1](../protocols/federation-v1.md), with operator switches in [config v4](../architecture/server-client-api-v1.md#milestone-4-server-configuration-v4). A configured seed is needed for first contact in a fresh deployment; once peers have been learned, no single seed is required for operation among reachable cached peers. DHT publication and lookup, broad public bootstrap infrastructure, NAT traversal and relay fallback remain Milestone 7 work. The client continues to select or enter a community endpoint in M4; the automatic user-facing bootstrap list remains later work.
+
+## 7. Implementation progress
+
+- [x] Config v4 validation and one-way peer-state v1→v2 migration before network listeners.
+- [x] Signed descriptor v1 creation/verification and durable high-water/cache persistence.
+- [x] Handshake identity is bound to the exact live libp2p connection; authenticated `descriptor.get` and bounded `peer.list` streams are wired into the server.
+- [x] Route-policy-aware literal-IP descriptor dialing and bounded discovery queue/concurrency/rate limits.
+- [x] Three-node transitive descriptor exchange and dialing at the adapter level.
+- [ ] Independent-process runbook, restart persistence and route-policy rejection verification.
+- [ ] Cross-server membership, home-profile federation/snapshots and community-hosted client journey.
 
 The v1 contracts below are ready for implementation. Changes to observable behavior require updating the protocol version or an explicit compatible extension before code relies on them.

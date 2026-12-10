@@ -1,0 +1,20 @@
+title: Route Policy Module
+tags: Acord Code Module Networking Security
+type: text/vnd.tiddlywiki
+
+!! Status
+Implemented for descriptor-based TCP discovery routes; broader transport policy remains in [[Server Network Adapter]].
+
+!! Source and responsibility
+`internal/routepolicy` converts signed IPv4, IPv6, DNS4 and DNS6 endpoints into literal IP multiaddresses. It rejects unspecified and multicast addresses and blocks loopback, private, link-local and unique-local destinations unless config v4 enables `allow_private_peer_routes`.
+
+!! Security invariant
+DNS is resolved at dial time. The adapter dials the checked literal IP result, so the transport does not perform a second DNS lookup after policy evaluation. Explicit operator seed addresses remain governed by their separate operator-authorized path.
+
+!! Tests and contracts
+Tests: `go test ./internal/routepolicy`. Canonical route rules: `docs/protocols/server-descriptor-v1.md` and `docs/architecture/server-client-api-v1.md`.
+
+!! Related
+- [[Server Descriptor Module]]
+- [[Federation Module]]
+- [[Server Network Adapter]]
