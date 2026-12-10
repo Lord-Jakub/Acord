@@ -278,6 +278,9 @@ func TestFederatedJoinCreatesScopedSessionAndAllowsCommunityMessaging(t *testing
 		t.Fatal(err)
 	}
 	defer remote.Destroy()
+	remoteImage := testAvatarPNG(t)
+	remoteDigest := sha256.Sum256(remoteImage)
+	remoteAvatarRef, remoteMediaType := "66666666-6666-4666-8666-666666666666", "image/png"
 	api, err := New(Options{Accounts: accounts, Communities: communities, Messages: messages, ServerID: serverID, ServerRootPublic: serverKey[32:], RegistrationMode: "open", MessageMaxBytes: 1 << 20,
 		RemoteMembers: store, FederatedMembership: "open", CommitHomeDescriptor: func([]byte, []byte, uint64) error { return nil },
 		SignCommunityChallenge: func(payload []byte) []byte { return ed25519.Sign(serverKey, payload) },
@@ -286,7 +289,7 @@ func TestFederatedJoinCreatesScopedSessionAndAllowsCommunityMessaging(t *testing
 			if d.ServerID != homeID || userID != remote.UserID() || len(nonce) != 32 {
 				return useraccount.RemoteProfile{}, errors.New("lookup mismatch")
 			}
-			return useraccount.RemoteProfile{UserID: userID, HomeServerID: homeID, Username: "federated_user", HomeRootPublicKey: homeKey[32:], UserRootPublicKey: remote.PublicKey(), RegisteredAtMS: 1, ProfileUpdatedAtMS: 1}, nil
+			return useraccount.RemoteProfile{UserID: userID, HomeServerID: homeID, Username: "federated_user", HomeRootPublicKey: homeKey[32:], UserRootPublicKey: remote.PublicKey(), AvatarRef: &remoteAvatarRef, AvatarMediaType: &remoteMediaType, AvatarSHA256: remoteDigest[:], AvatarBytes: remoteImage, RegisteredAtMS: 1, ProfileUpdatedAtMS: 1}, nil
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -360,6 +363,17 @@ func TestFederatedJoinCreatesScopedSessionAndAllowsCommunityMessaging(t *testing
 	}
 	if response.Session.Token == "" {
 		t.Fatal("community token missing")
+	}
+	publicRemote := doJSON(t, handler, http.MethodGet, "/api/v1/users/"+remote.UserID(), nil, "")
+	var publicProfile struct {
+		Username string `json:"username"`
+	}
+	if publicRemote.Code != http.StatusOK || json.Unmarshal(publicRemote.Body.Bytes(), &publicProfile) != nil || publicProfile.Username != "federated_user" {
+		t.Fatalf("public community member profile status=%d body=%s", publicRemote.Code, publicRemote.Body.String())
+	}
+	publicAvatar := doRaw(t, handler, http.MethodGet, "/api/v1/users/"+remote.UserID()+"/avatar", nil, "", "", "", "")
+	if publicAvatar.Code != http.StatusOK || !bytes.Equal(publicAvatar.Body.Bytes(), remoteImage) {
+		t.Fatalf("public community member avatar status=%d body length=%d", publicAvatar.Code, publicAvatar.Body.Len())
 	}
 	channels := doJSON(t, handler, http.MethodGet, "/api/v2/communities/"+communityView.ID+"/channels", nil, response.Session.Token)
 	if channels.Code != 200 {

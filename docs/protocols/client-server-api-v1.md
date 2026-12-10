@@ -35,7 +35,9 @@ All request/response field sets below are closed: unknown fields are rejected. O
 | `DELETE /session` | Yes | `204`; revokes current token; repeating an already expired/revoked logout is treated as `204` only while the token was valid on request authentication. |
 | `GET /me` | Yes | Current public profile. |
 | `PATCH /me` | Yes | `{username?,display_name?,bio?}`; validates user identity v1 syntax and returns updated profile. Avatar fields are not accepted here. |
-| `GET /users/{user_id}` | No | Public profile or 404. |
+| `GET /users/{user_id}` | No | Public local profile, or the community's verified cached home-profile projection when the user is remote and known locally; 404 if unavailable. The JSON profile fields remain stable. |
+| `GET /users/{user_id}/avatar` | No | Normalized local avatar or the verified cached avatar for a known remote profile; ETag and 300-second public cache. |
+| `POST /users/{user_id}/profile-refresh` | Yes | Refreshes a known remote member's profile from its verified home descriptor; local accounts and non-members return 404. Body `{}`. |
 | `PUT /me/avatar` | Yes | See avatar API v1; replaces current avatar atomically. |
 | `DELETE /me/avatar` | Yes | Clears avatar; `204`, including when absent. |
 | `GET /avatars/{avatar_ref}` | No | Normalized image bytes per avatar API v1. |

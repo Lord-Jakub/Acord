@@ -131,6 +131,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/me/avatar", a.requireAuth(a.putAvatar))
 	mux.HandleFunc("DELETE /api/v1/me/avatar", a.requireAuth(a.deleteAvatar))
 	mux.HandleFunc("GET /api/v1/users/{user_id}", a.getUser)
+	mux.HandleFunc("GET /api/v1/users/{user_id}/avatar", a.getUserAvatar)
+	mux.HandleFunc("POST /api/v1/users/{user_id}/profile-refresh", a.requireAuth(a.refreshFederatedMember))
 	mux.HandleFunc("GET /api/v1/avatars/{avatar_ref}", a.getAvatar)
 	mux.HandleFunc("GET /api/v1/community", a.requireAuth(a.getCommunity))
 	mux.HandleFunc("GET /api/v1/channels", a.requireAuth(a.getChannels))
@@ -416,6 +418,51 @@ func (a *API) getAvatar(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(value.Bytes)
 }
 
+func (a *API) getUserAvatar(w http.ResponseWriter, r *http.Request) {
+	userID := r.PathValue("user_id")
+	account, err := a.opts.Accounts.GetProfile(r.Context(), userID)
+	if err != nil && !errors.Is(err, useraccount.ErrNotFound) {
+		a.writeDomainError(w, r, err)
+		return
+	}
+	if err == nil && account.AvatarRef != nil {
+		image, imageErr := a.opts.Accounts.GetAvatar(r.Context(), *account.AvatarRef)
+		if imageErr != nil {
+			a.writeDomainError(w, r, imageErr)
+			return
+		}
+		writePublicAvatar(w, r, image)
+		return
+	}
+	if a.opts.RemoteMembers != nil {
+		profile, profileErr := a.opts.RemoteMembers.GetRemoteProfile(r.Context(), userID)
+		if profileErr != nil && !errors.Is(profileErr, useraccount.ErrNotFound) {
+			a.writeDomainError(w, r, profileErr)
+			return
+		}
+		if profileErr == nil && profile.AvatarRef != nil && profile.AvatarMediaType != nil {
+			writePublicAvatar(w, r, useraccount.Avatar{Ref: *profile.AvatarRef, MediaType: *profile.AvatarMediaType, Digest: profile.AvatarSHA256, Bytes: profile.AvatarBytes})
+			return
+		}
+	}
+	a.fail(w, r, 404, "not_found", "Resource not found", nil)
+}
+
+func writePublicAvatar(w http.ResponseWriter, r *http.Request, value useraccount.Avatar) {
+	etag := `"` + hex.EncodeToString(value.Digest) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Content-Type", value.MediaType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(value.Bytes)))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(value.Bytes)
+}
+
 func avatarJSON(value useraccount.Avatar) map[string]any {
 	return map[string]any{"avatar_ref": value.Ref, "media_type": value.MediaType, "width": value.Width,
 		"height": value.Height, "etag": `"` + hex.EncodeToString(value.Digest) + `"`}
@@ -510,11 +557,22 @@ func (a *API) getMe(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) getUser(w http.ResponseWriter, r *http.Request) {
 	account, err := a.opts.Accounts.GetProfile(r.Context(), r.PathValue("user_id"))
-	if err != nil {
+	if err == nil {
+		writeJSON(w, 200, profileJSON(account))
+		return
+	}
+	if !errors.Is(err, useraccount.ErrNotFound) {
 		a.writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, profileJSON(account))
+	if a.opts.RemoteMembers != nil {
+		profile, remoteErr := a.opts.RemoteMembers.GetRemoteProfile(r.Context(), r.PathValue("user_id"))
+		if remoteErr == nil {
+			writeJSON(w, 200, map[string]any{"user_id": profile.UserID, "home_server_id": profile.HomeServerID, "username": profile.Username, "display_name": profile.DisplayName, "bio": profile.Bio, "avatar_ref": profile.AvatarRef, "registered_at_ms": profile.RegisteredAtMS, "profile_updated_at_ms": profile.ProfileUpdatedAtMS, "account_status": "active", "avatar_available": profile.AvatarRef != nil, "profile_observed_at_ms": profile.ProfileObservedAtMS})
+			return
+		}
+	}
+	a.writeDomainError(w, r, err)
 }
 
 func (a *API) patchMe(w http.ResponseWriter, r *http.Request) {

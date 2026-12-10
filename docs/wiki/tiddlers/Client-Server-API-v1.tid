@@ -3,7 +3,7 @@ tags: Acord Protocols Client Authentication
 type: text/vnd.tiddlywiki
 
 !! Status
-Proposed normative Milestone 3 contract; no API implementation yet.
+Implemented. The public user profile/avatar routes can return the community-local verified snapshot for remote members. Authenticated profile refresh is supported for a remote member of the local community.
 
 !! Responsibility
 Defines versioned HTTP/JSON routes, identity challenge binding, memory-only bearer sessions, CORS, error codes, limits, WebSocket ticket authentication and compatibility.
@@ -16,6 +16,7 @@ Defines versioned HTTP/JSON routes, identity challenge binding, memory-only bear
 - [[Community and Messaging v1]]
 - [[Avatar API v1]]
 - [[Milestone 3 System Design]]
+- [[Federated Community Client API v1]]
 
 !! Security boundary
 No cookies. WebSocket tickets are short-lived and sent in the first frame, never in URLs. Remote clients require HTTPS/WSS; the web host does not proxy API traffic.
